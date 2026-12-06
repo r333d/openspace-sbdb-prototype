@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Small-Body Database panel: prototype for OpenSpace</title>
+  <meta name="description" content="A clickable design prototype for a panel that adds asteroids and comets from the NASA/JPL Small-Body Database to OpenSpace.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="proto-bar">
+    <p class="proto-title">
+      <strong>Small-Body Database panel</strong>
+      <span class="proto-sub">Clickable prototype for <a href="https://github.com/OpenSpace/OpenSpace/issues/4325">OpenSpace #4325</a>. Not OpenSpace itself: the 3D view is a flat sketch, and searches replay real JPL answers saved on 6 Dec 2026.</span>
+    </p>
+    <div class="proto-controls">
+      <label class="proto-field">Search speed
+        <select id="speed">
+          <option value="real">Real (like JPL)</option>
+          <option value="fast">Fast</option>
+        </select>
+      </label>
+      <button type="button" id="reset" class="proto-button">Start over</button>
+      <a class="proto-button" href="https://github.com/r333d/openspace-sbdb-prototype#readme">Design notes</a>
+    </div>
+  </header>
+
+  <div class="app">
+    <div class="menubar" aria-hidden="true">
+      <span>File</span><span>Windows</span><span>View</span><span>Help</span>
+    </div>
+
+    <main class="stage">
+      <canvas id="sketch" role="img" aria-label="Sketch of the 3D view: the inner Solar System seen from above, with any added objects and their orbits."></canvas>
+      <p class="stage-caption">Sketch of the 3D view, seen from above the Solar System</p>
+      <div id="toasts" class="toasts" aria-live="polite"></div>
+    </main>
+
+    <aside class="dock" aria-labelledby="panel-tab">
+      <div class="dock-tabs">
+        <h2 id="panel-tab" class="dock-tab">Small Bodies</h2>
+      </div>
+      <div class="panel">
+        <form id="search-form" class="search" role="search">
+          <label for="search" class="visually-hidden">Search the JPL Small-Body Database</label>
+          <div class="search-row">
+            <div class="input-wrap">
+              <input id="search" type="text" autocomplete="off" spellcheck="false"
+                     placeholder="Name or designation, like 2006 RH120"
+                     aria-describedby="search-help">
+              <button type="button" id="clear" class="input-clear" aria-label="Clear search" hidden>&times;</button>
+            </div>
+            <button type="submit" class="icon-button primary" aria-label="Search">
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.5 15.5L21 21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            </button>
+          </div>
+          <p id="search-help" class="help">Press Enter to search NASA/JPL's database of over 1.4 million asteroids and comets.</p>
+        </form>
+
+        <section id="results" class="results" aria-label="Search results"></section>
+
+        <section class="added" aria-labelledby="added-title">
+          <h3 id="added-title" class="section-title">Added objects</h3>
+          <div id="added-list"></div>
+        </section>
+      </div>
+    </aside>
+
+    <footer class="toolbar">
+      <div class="tool tool-wide" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 2l9 5v10l-9 5-9-5V7z M3 7l9 5 9-5 M12 12v10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+        <span class="tool-label">Scene</span>
+      </div>
+      <div class="tool tool-wide">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4" stroke="currentColor" stroke-width="1.6"/></svg>
+        <span class="tool-stack"><span id="focus-name" class="tool-value">Earth</span><span class="tool-hint">Focus</span></span>
+      </div>
+      <div class="tool tool-wide" aria-hidden="true">
+        <span class="tool-stack"><span class="tool-value">Sun, 06 Dec 2026 12:00:00 GMT</span><span class="tool-hint">Realtime</span></span>
+      </div>
+      <div class="tool tool-active">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 15c3-8 13-11 18-6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2 2"/><path d="M9.5 10.5c1.5-2.5 5-2.8 6.6-.8 1.4 1.8.6 4.9-1.7 6-2.2 1.1-5.2.4-5.7-1.8-.3-1.2.2-2.4.8-3.4z" fill="currentColor"/></svg>
+        <span class="tool-label">Small Bodies</span>
+      </div>
+    </footer>
+  </div>
+
+  <script src="data/fixtures.js"></script>
+  <script src="sketch.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
