@@ -332,14 +332,11 @@
       return;
     }
     $('suggest-head').textContent = `Search for “${q}” in:`;
-    $('suggest').innerHTML = GROUPS.map((g, i) => {
-      const slow = g.seconds > 3;
-      return `
+    $('suggest').innerHTML = GROUPS.map((g, i) => `
         <li id="opt-${g.id}" role="option" aria-selected="${i === state.suggestIndex}" data-scope="${g.id}">
           <span class="s-main"><b>${esc(g.label)}</b></span>
-          <span class="s-meta">${fmtCount(g.count)} · <span class="${slow ? 's-slow' : ''}">${slow ? '10–15 s' : 'about 1 s'}</span></span>
-        </li>`;
-    }).join('');
+          <span class="s-meta">${fmtCount(g.count)}</span>
+        </li>`).join('');
     input.setAttribute('aria-activedescendant', `opt-${GROUPS[state.suggestIndex].id}`);
   }
 
