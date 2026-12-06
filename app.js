@@ -170,8 +170,7 @@
     const rows = key ? F.searches[key].slice() : [];
     if (!rows.length) {
       state.phase = 'notfound';
-      render();
-      announce(`No object matches ${state.query}.`);
+      render(); // the message itself is a live region
       return;
     }
     rows.sort((a, b) => rank(a, key) - rank(b, key) || (a.H ?? 99) - (b.H ?? 99));
@@ -197,6 +196,7 @@
   }
 
   function openDetail(o, fromResults) {
+    state.token++; // a search still running mustn't replace the card the user opened
     state.detail = o;
     state.fromResults = fromResults;
     state.center = (state.added.find((x) => x.obj.id === o.id) || {}).center || 'Sun';
@@ -223,9 +223,10 @@
   }
 
   function flyTo(name) {
-    state.focus = name;
     const x = state.added.find((a) => a.obj.display === name);
-    if (x) x.visible = true;
+    if (!x) return; // removed since, e.g. from an older notification
+    state.focus = name;
+    x.visible = true;
     render();
   }
 

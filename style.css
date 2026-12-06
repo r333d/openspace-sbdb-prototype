@@ -197,7 +197,7 @@ button, input, select { font: inherit; color: inherit; }
   background: var(--dark-6);
 }
 
-.input-wrap input::placeholder { color: var(--dark-2); }
+.input-wrap input::placeholder { color: #9a9a9a; } /* 5:1 on the field */
 
 .input-wrap input:focus { border-color: var(--blue); outline: none; }
 
