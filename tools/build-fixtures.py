@@ -48,6 +48,7 @@ def from_query_row(fields, row):
         'a': num(r['a']), 'e': num(r['e']), 'i': num(r['i']),
         'om': num(r['om']), 'w': num(r['w']), 'ma': num(r['ma']),
         'epoch': num(r['epoch']), 'per': num(r['per']),
+        'moid': num(r.get('moid')), 'moidJup': num(r.get('moid_jup')),
     }
 
 
@@ -78,6 +79,7 @@ def from_lookup(d):
         'a': num(el.get('a')), 'e': num(el.get('e')), 'i': num(el.get('i')),
         'om': num(el.get('om')), 'w': num(el.get('w')), 'ma': num(el.get('ma')),
         'epoch': num(d['orbit'].get('epoch')), 'per': num(el.get('per')),
+        'moid': num(d['orbit'].get('moid')), 'moidJup': num(d['orbit'].get('moid_jup')),
     }
 
 
@@ -108,7 +110,16 @@ def main():
         term = os.path.splitext(os.path.basename(f))[0]
         searches[term] = [from_query_row(d['fields'], row) for row in d['data']]
 
+    # Group sizes and timings measured on 6 Dec 2026 (a name search limited to a group).
+    groups = [
+        {'id': 'neo', 'label': 'Near-Earth objects', 'count': 43492, 'seconds': 0.9},
+        {'id': 'comet', 'label': 'Comets', 'count': 4092, 'seconds': 0.7},
+        {'id': 'trojan', 'label': 'Jupiter trojans', 'count': 16796, 'seconds': 0.8},
+        {'id': 'all', 'label': 'Everything', 'count': 1400000, 'seconds': 12},
+    ]
+
     out = {
+        'groups': groups,
         'note': 'Real answers from the NASA/JPL Small-Body Database APIs, saved on 6 Dec 2026.',
         'lookups': lookups,
         'aliases': aliases,

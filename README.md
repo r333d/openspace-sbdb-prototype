@@ -11,26 +11,28 @@ It's a design sketch, not OpenSpace: the 3D view is a flat drawing seen from abo
 | Search | Shows |
 |---|---|
 | `2026 QQ8` | An exact match: straight to the object's card (JPL answers in about half a second). |
-| `QQ8` | No single match, so a slower search of all names containing it: 180 objects, near-Earth objects and exact designations first. |
-| `RH120` | The minimoon 2006 RH120 comes first, where JPL's own list puts it tenth. |
-| `Halley` | Two objects share the name: the comet and an asteroid. |
+| `QQ8` | While you type, a list asks where to search. Near-Earth objects (about 1 s) finds 3; "Search everything" (10–15 s) finds 180. |
+| `RH120` | The minimoon 2006 RH120 comes first, sorted by how close its orbit comes to Earth's. |
+| `Halley` | Near-Earth objects finds the comet; searching everything also finds an asteroid with the same name. |
 | `'Oumuamua` | An object that can't be added: it has no orbit around the Sun. |
 | `xyz123` | No match. |
 
-"Search speed" at the top switches between JPL's real delays (about 9 s for a name search) and fast ones.
+"Focus" at the top stands for where the camera is in OpenSpace. Set it to Jupiter and searches start in Jupiter trojans, sorted by closeness to Jupiter's orbit. "Search speed" switches between JPL's real delays and fast ones.
 
 ## Design decisions
 
-- **Search on Enter, like the GeoLocation panel.** JPL's name searches take 7–12 seconds, too slow to search while typing.
-- **Exact lookup first, then a broader search.** An exact designation or name answers in half a second; only when that fails does the panel search all names containing the text, and it says so while it waits.
+- **Search on Enter, like the GeoLocation panel.** JPL's name searches are too slow to search while typing.
+- **Exact lookup first, then a broader search.** An exact designation or name answers in half a second, in any group. Only when that fails does the panel search names containing the text, and it says so while it waits.
+- **Search within a group.** A name search across all 1.4 million objects took about 12 s when measured on 6 Dec 2026. Limited to near-Earth objects (43,492), comets (4,092) or Jupiter trojans (16,796), the same search took under 1 s. While typing, a list offers "Search for “QQ8” in:" with each group's size and time; Enter uses the highlighted one. Results that don't find the object offer "Search everything".
 - **A loading state that tells the truth.** What's happening, how long it can take, elapsed seconds, and Cancel. (GeoLocation shows "No results found" while it waits, which would look like a failure for JPL's longer searches.)
-- **Near Earth first.** Results with the exact designation and near-Earth objects come before partial matches and main-belt objects, so the famous object isn't buried among namesakes.
+- **Sort by the focus.** The default group and sort follow the camera: near Earth (or the Sun), near-Earth objects sorted by how close their orbits come to Earth's; at Jupiter, Jupiter trojans by closeness to Jupiter's orbit. A Sort menu switches to Earth, Jupiter, size or name. JPL gives this closeness (the MOID) only for Earth's and Jupiter's orbits, and the database holds only our Solar System, so the sort can't follow other planets or stars.
+- **Rows that explain themselves.** Each row says the group and size in words ("Near-Earth asteroid · about 2 m"). When sorted by closeness, it adds the distance in km ("Passes 562,000 km from Earth's orbit"), so the order makes sense. "What do these mean?" explains each term.
 - **Names people recognise.** "Bennu", "1998 QQ8", "1P/Halley", never internal identifiers. The full designation stays one line below.
 - **A card before adding**, as Alexander suggested: name, type in plain words, size, orbit. Sizes estimated from brightness say so ("About 1.4–3.2 m, estimated from how bright it is"), because most small objects have no measured size. A "3D model" row leaves room for models from DAMIT later (OpenSpace#4296).
-- **"Draw the orbit around"**, defaulting to the Sun, for the central-body option Alexander plans to add.
+- **The orbit's centre is tucked away.** Alexander plans an option to draw an orbit around a body other than the Sun. Most people won't need it, so it sits closed under "Orbit line drawn around: Sun", with a line saying when to choose Earth (to see a minimoon like 2026 QQ8 loop around Earth).
 - **One row per added object**, standing for both scene nodes (position and trail), with remove, fly to, and show/hide.
 - **Remove without a confirmation dialog, with Undo instead.** Adding back is one click, so a dialog calling it "irreversible" isn't needed. If the view was focused on the object, it moves to the Sun first, as the Exoplanets panel does.
-- **After adding, show where the object is.** A label and marker in the view, and "Fly to" in the confirmation. Today the position node has nothing drawn on it.
+- **After adding, the view is the confirmation.** The object appears with a label and marker, and the card swaps "Add to scene" for "Fly to" and "Remove". No success message, though screen readers hear one. "Fly to" moves the camera to the object. Today the position node has nothing drawn on it.
 - **Plain errors next to the search field**, with the next step, instead of developer messages in the log.
 
 ## Open questions
@@ -39,6 +41,7 @@ It's a design sketch, not OpenSpace: the 3D view is a flat drawing seen from abo
 2. Should "Fly to" be available before adding, as in GeoLocation?
 3. For objects close to Earth, like 2026 QQ8: a trail drawn around Earth from Keplerian elements may still mislead, because a minimoon's path around Earth is far from an ellipse. Is a path from JPL Horizons in scope later?
 4. Where should added objects appear in the Scene panel? Today they go to "Solar System › SBDB"; "Small Bodies" may read better.
+5. Which groups belong in the list? Main-belt asteroids (over a million) would be as slow as everything; Centaurs or trans-Neptunian objects may suit a focus on the outer planets.
 
 ## Running it locally
 

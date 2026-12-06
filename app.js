@@ -2,16 +2,30 @@
   const F = window.FIXTURES;
   const $ = (id) => document.getElementById(id);
 
-  // Measured against the live JPL APIs on 6 Dec 2026: an exact lookup takes about 0.5 s,
-  // a "names containing…" search 7–12 s.
-  const SPEEDS = {
-    real: { lookup: 600, search: 9000 },
-    fast: { lookup: 200, search: 1200 }
+  // Measured against the live JPL APIs on 6 Dec 2026: an exact lookup takes about 0.5 s;
+  // a name search takes about 1 s within a group, and about 12 s across everything.
+  const LOOKUP_MS = { real: 600, fast: 200 };
+  const searchMs = (group) => (state.speed === 'real' ? group.seconds * 1000 : Math.min(1200, group.seconds * 150 + 150));
+
+  const GROUPS = F.groups;
+  const groupById = (id) => GROUPS.find((g) => g.id === id);
+  // How each group reads inside a sentence, plural and singular.
+  const PHRASE = {
+    neo: ['near-Earth objects', 'near-Earth object'],
+    comet: ['comets', 'comet'],
+    trojan: ['Jupiter trojans', 'Jupiter trojan'],
+    all: ['objects', 'object']
+  };
+  const inGroup = {
+    neo: (o) => o.neo,
+    comet: (o) => o.kind === 'comet',
+    trojan: (o) => o.cls === 'TJN',
+    all: () => true
   };
 
   const SUGGESTIONS = [
     { q: '2026 QQ8', note: 'exact' },
-    { q: 'QQ8', note: '180 matches' },
+    { q: 'QQ8' },
     { q: 'RH120' },
     { q: 'Bennu' },
     { q: 'Halley' },
@@ -42,22 +56,37 @@
     HYA: ['Interstellar object', 'passing through the Solar System']
   };
 
+  const SORTS = {
+    earth: "Closest to Earth's orbit",
+    jupiter: "Closest to Jupiter's orbit",
+    size: 'Largest first',
+    name: 'Name (A–Z)'
+  };
+
   const CENTERS = ['Sun', 'Earth', 'Moon', 'Mars', 'Jupiter'];
 
   const state = {
     phase: 'idle', // idle | lookup | searching | results | detail | notfound | unknown
     query: '',
+    scope: null, // the group the last search used
+    pickedScope: null, // a group the user chose in the suggestions; otherwise it follows the focus
+    allResults: [],
     results: [],
+    sort: null, // null follows the focus
+    explain: false,
     shown: 25,
     detail: null,
     fromResults: false,
     lastResultId: null,
     center: 'Sun',
     added: [],
-    focus: 'Earth',
+    focus: 'Sun',
     speed: 'real',
     token: 0,
-    started: 0
+    started: 0,
+    suggestOpen: false,
+    suggestIndex: 0,
+    view: null
   };
 
   // ---------- Helpers ----------
@@ -67,6 +96,11 @@
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const isAdded = (o) => state.added.some((x) => x.obj.id === o.id);
   const canAdd = (o) => o.per !== null && o.e < 1;
+  const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const fmtCount = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace('.0', '')} million` : n.toLocaleString('en-US'));
+  const focusPlanet = () => (state.focus === 'Jupiter' ? 'jupiter' : 'earth');
+  const currentSort = () => state.sort || focusPlanet();
+  const defaultScope = () => state.pickedScope || (state.focus === 'Jupiter' ? 'trojan' : 'neo');
 
   function classLabel(o) {
     const c = CLASSES[o.cls];
@@ -78,6 +112,19 @@
     if (!c) return o.kind === 'comet' ? 'Comet' : 'Asteroid';
     if (o.kind === 'comet' || o.cls === 'HYA') return c[1] ? `${c[0]}, ${c[1]}` : c[0];
     return c[1] ? `${c[0]} asteroid, ${c[1]}` : `${c[0]} asteroid`;
+  }
+
+  // One plain group name for each result row.
+  function groupPhrase(o) {
+    if (o.kind === 'comet') return 'Comet';
+    if (o.cls === 'HYA') return 'Interstellar object';
+    if (o.neo) return 'Near-Earth asteroid';
+    if (o.cls === 'TJN') return 'Jupiter trojan';
+    if (['MBA', 'IMB', 'OMB'].includes(o.cls)) return 'Main-belt asteroid';
+    if (o.cls === 'MCA') return 'Mars-crossing asteroid';
+    if (o.cls === 'TNO') return 'Beyond Neptune';
+    if (o.cls === 'CEN') return 'Centaur';
+    return 'Asteroid';
   }
 
   function fmtLength(km) {
@@ -92,17 +139,25 @@
     return [d(0.25), d(0.05)];
   }
 
-  function sizeShort(o) {
-    if (o.D) return fmtLength(o.D);
+  function sizeKm(o) {
+    if (o.D) return o.D;
     if (o.H !== null) {
       const [lo, hi] = sizeFromH(o.H);
-      return `~${fmtLength(Math.sqrt(lo * hi))}`;
+      return Math.sqrt(lo * hi);
     }
-    return '';
+    return null;
+  }
+
+  // Same shape on every row: measured sizes say "across", estimates say "about".
+  function sizeShort(o) {
+    if (o.D) return `${fmtLength(o.D)} across`;
+    const km = sizeKm(o);
+    if (km === null) return 'size unknown';
+    return `about ${fmtLength(km).replace(/^(\d+)\.\d/, '$1')}`;
   }
 
   function sizeLong(o) {
-    if (o.D) return { text: `${fmtLength(o.D)} across` };
+    if (o.D) return { text: `${fmtLength(o.D)} across`, note: 'Measured' };
     if (o.H !== null) {
       const [lo, hi] = sizeFromH(o.H);
       return { text: `About ${fmtLength(lo).replace(/ (m|km)$/, '')}–${fmtLength(hi)}`, note: 'Estimated from how bright it is' };
@@ -117,10 +172,46 @@
     return { text: `Around the Sun every ${(days / 365.25).toFixed(1)} years` };
   }
 
-  function rank(o, term) {
-    const word = new RegExp(`(^|[^a-z0-9])${term.replace(/[^a-z0-9]/g, '')}($|[^a-z0-9])`, 'i');
-    const exact = word.test(o.fullName) ? 0 : 2;
-    return exact + (o.neo ? 0 : 1);
+  // MOID: how close the object's orbit comes to a planet's orbit.
+  function nearestLine(o, planet = focusPlanet()) {
+    const au = planet === 'jupiter' ? o.moidJup : o.moid;
+    if (au === null || au === undefined) return null;
+    const km = au * 149.6e6;
+    const name = planet === 'jupiter' ? "Jupiter's" : "Earth's";
+    let text;
+    if (planet === 'earth' && km < 4e6) {
+      const moons = km / 384400;
+      text = `${(Math.round(km / 1000) * 1000).toLocaleString('en-US')} km`;
+      return { label: `Closest to ${name} orbit`, text, note: moons < 1 ? `Closer than the Moon (${moons.toFixed(1)} × its distance)` : `${moons.toFixed(1)} × the Moon's distance` };
+    }
+    text = `${au < 1 ? au.toFixed(2) : au.toFixed(1)} AU`;
+    return { label: `Closest to ${name} orbit`, text, note: `${Math.round(km / 1e6).toLocaleString('en-US')} million km` };
+  }
+
+  // When the list is sorted by closeness, each row says how close, so the order explains itself.
+  function rowNear(o) {
+    const s = currentSort();
+    if (s !== 'earth' && s !== 'jupiter') return '';
+    const n = nearestLine(o, s);
+    const planet = s === 'jupiter' ? "Jupiter's" : "Earth's";
+    if (!n) return `<span class="result-near">Distance to ${planet} orbit unknown</span>`;
+    // Rows use km only; the card adds AU and Moon distances.
+    const text = n.text.endsWith(' km') ? n.text : n.note;
+    return `<span class="result-near">Passes ${esc(text)} from ${planet} orbit</span>`;
+  }
+
+  function sortRows(rows) {
+    const s = currentSort();
+    const by = {
+      earth: (o) => o.moid ?? 99,
+      jupiter: (o) => o.moidJup ?? 99,
+      size: (o) => -(sizeKm(o) ?? -1),
+      name: null
+    }[s];
+    const copy = rows.slice();
+    if (by) copy.sort((a, b) => by(a) - by(b));
+    else copy.sort((a, b) => a.display.localeCompare(b.display, 'en', { numeric: true }));
+    return copy;
   }
 
   function findSearch(q) {
@@ -131,19 +222,21 @@
 
   // ---------- Search flow ----------
 
-  async function runSearch(raw) {
+  async function runSearch(raw, scopeId) {
     const q = norm(raw);
     if (!q) return;
+    closeSuggest();
     const token = ++state.token;
-    const speed = SPEEDS[state.speed];
+    const group = groupById(scopeId || defaultScope());
     state.query = raw.trim().replace(/\s+/g, ' ');
+    state.scope = group.id;
     state.detail = null;
     state.center = 'Sun';
 
-    // Step 1: an exact lookup, which is fast.
+    // Step 1: an exact lookup, which is fast and covers every group.
     state.phase = 'lookup';
     render();
-    await wait(speed.lookup);
+    await wait(LOOKUP_MS[state.speed]);
     if (token !== state.token) return;
 
     const id = F.aliases[q];
@@ -153,7 +246,7 @@
       return;
     }
 
-    // Step 2: no single match, so search all names containing the text, which is slow.
+    // Step 2: no single match, so search names containing the text, within the chosen group.
     const key = findSearch(q);
     if (!key && q !== 'xyz123') {
       state.phase = 'unknown';
@@ -164,21 +257,21 @@
     state.started = Date.now();
     render();
     tick(token);
-    await wait(speed.search);
+    await wait(searchMs(group));
     if (token !== state.token) return;
 
-    const rows = key ? F.searches[key].slice() : [];
+    const rows = key ? F.searches[key].filter(inGroup[group.id]) : [];
     if (!rows.length) {
       state.phase = 'notfound';
-      render(); // the message itself is a live region
+      render();
       return;
     }
-    rows.sort((a, b) => rank(a, key) - rank(b, key) || (a.H ?? 99) - (b.H ?? 99));
-    state.results = rows;
+    state.allResults = rows;
+    state.results = sortRows(rows);
     state.shown = 25;
     state.phase = 'results';
     render();
-    announce(`${rows.length} ${rows.length === 1 ? 'object' : 'objects'} found.`);
+    announce(`${rows.length} found.`);
   }
 
   function tick(token) {
@@ -213,21 +306,99 @@
     if (btn) btn.focus();
   }
 
+  // ---------- Suggestions: where to search ----------
+
+  function openSuggest() {
+    const q = $('search').value.trim();
+    if (!q) return closeSuggest();
+    if (!state.suggestOpen) state.suggestIndex = GROUPS.findIndex((g) => g.id === defaultScope());
+    state.suggestOpen = true;
+    renderSuggest();
+  }
+
+  function closeSuggest() {
+    state.suggestOpen = false;
+    renderSuggest();
+  }
+
+  function renderSuggest() {
+    const box = $('suggest-box');
+    const input = $('search');
+    const q = input.value.trim();
+    box.hidden = !state.suggestOpen;
+    input.setAttribute('aria-expanded', String(state.suggestOpen));
+    if (!state.suggestOpen) {
+      input.removeAttribute('aria-activedescendant');
+      return;
+    }
+    $('suggest-head').textContent = `Search for “${q}” in:`;
+    $('suggest').innerHTML = GROUPS.map((g, i) => {
+      const slow = g.seconds > 3;
+      return `
+        <li id="opt-${g.id}" role="option" aria-selected="${i === state.suggestIndex}" data-scope="${g.id}">
+          <span class="s-main"><b>${esc(g.label)}</b></span>
+          <span class="s-meta">${fmtCount(g.count)} · <span class="${slow ? 's-slow' : ''}">${slow ? '10–15 s' : 'about 1 s'}</span></span>
+        </li>`;
+    }).join('');
+    input.setAttribute('aria-activedescendant', `opt-${GROUPS[state.suggestIndex].id}`);
+  }
+
+  // ---------- Focus and the camera ----------
+
+  let anim = null;
+
+  function setFocus(name) {
+    state.focus = name;
+    if (state.phase === 'results') state.results = sortRows(state.allResults);
+    render();
+    moveCamera();
+  }
+
+  function moveCamera(instant) {
+    const to = window.Sketch.target(state);
+    const from = state.view || to;
+    if (instant || reducedMotion() || !state.view) {
+      state.view = to;
+      drawSketch();
+      return;
+    }
+    const start = performance.now();
+    const dur = 1100;
+    cancelAnimationFrame(anim);
+    const step = (now) => {
+      const t = Math.min(1, (now - start) / dur);
+      const k = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; // ease in and out
+      state.view = {
+        x: from.x + (to.x - from.x) * k,
+        y: from.y + (to.y - from.y) * k,
+        extent: Math.exp(Math.log(from.extent) + (Math.log(to.extent) - Math.log(from.extent)) * k)
+      };
+      drawSketch();
+      if (t < 1) anim = requestAnimationFrame(step);
+    };
+    anim = requestAnimationFrame(step);
+  }
+
+  function drawSketch() {
+    window.Sketch.draw($('sketch'), state);
+  }
+
   // ---------- Adding, focusing, removing ----------
 
   function add(o) {
     if (isAdded(o) || !canAdd(o)) return;
     state.added.push({ obj: o, center: state.center, visible: true });
     render();
-    toast(`Added ${o.display}.`, 'Fly to', () => flyTo(o.display));
+    if (state.focus === 'Sun') moveCamera(); // the overview may need to grow
+    // No visible notice: the object appears in the view and the list. Screen readers still hear it.
+    announce(`Added ${o.display} to the scene.`);
   }
 
   function flyTo(name) {
     const x = state.added.find((a) => a.obj.display === name);
     if (!x) return; // removed since, e.g. from an older notification
-    state.focus = name;
     x.visible = true;
-    render();
+    setFocus(name);
   }
 
   function remove(o) {
@@ -237,14 +408,16 @@
     const wasFocused = state.focus === o.display;
     if (wasFocused) state.focus = 'Sun';
     render();
+    moveCamera();
     toast(
       wasFocused ? `Removed ${o.display}. The view moved to the Sun.` : `Removed ${o.display}.`,
       'Undo',
       () => {
         if (isAdded(o)) return;
-        state.added.splice(i, 0, item);
+        state.added.splice(Math.min(i, state.added.length), 0, item);
         if (wasFocused) state.focus = o.display;
         render();
+        moveCamera();
       }
     );
   }
@@ -255,8 +428,19 @@
     renderResults();
     renderAdded();
     $('focus-name').textContent = state.focus;
+    syncFocusControl();
     $('clear').hidden = !$('search').value;
-    window.Sketch.draw($('sketch'), state);
+    drawSketch();
+  }
+
+  function syncFocusControl() {
+    const sel = $('proto-focus');
+    const base = ['Sun', 'Earth', 'Jupiter'];
+    const names = base.includes(state.focus) ? base : base.concat(state.focus);
+    if ([...sel.options].map((o) => o.value).join() !== names.join()) {
+      sel.innerHTML = names.map((n) => `<option ${base.includes(n) ? '' : 'disabled'}>${esc(n)}</option>`).join('');
+    }
+    sel.value = state.focus;
   }
 
   function chipsHtml() {
@@ -268,6 +452,8 @@
   function renderResults() {
     const el = $('results');
     const q = esc(state.query);
+    const group = state.scope ? groupById(state.scope) : null;
+    const where = group && group.id !== 'all' ? esc(PHRASE[group.id][0]) : 'all 1.4 million objects';
     switch (state.phase) {
       case 'idle':
         el.innerHTML = state.added.length ? '' : `
@@ -284,25 +470,30 @@
             <div><p class="state-title">Looking up “${q}”…</p></div>
           </div>`;
         break;
-      case 'searching':
+      case 'searching': {
+        const slow = group.id === 'all';
         el.innerHTML = `
           <div class="state" role="status">
             <div class="loading">
               <span class="spinner" aria-hidden="true"></span>
               <div>
-                <p class="state-title">No single object is called “${q}”. Searching all names that contain it…</p>
-                <p class="help">Searching over a million objects can take 10 to 15 seconds. <span data-elapsed>0 s</span></p>
+                <p class="state-title">No single object is called “${q}”. Searching ${where} for names that contain it…</p>
+                ${slow ? '<p class="help">Searching everything can take 10 to 15 seconds. <span data-elapsed>0 s</span></p>' : ''}
               </div>
             </div>
-            <div class="progress" aria-hidden="true"><span></span></div>
-            <p style="margin-top:10px"><button type="button" class="text-button" data-action="cancel">Cancel</button></p>
+            ${slow ? `<div class="progress" aria-hidden="true"><span></span></div>
+            <p style="margin-top:10px"><button type="button" class="text-button" data-action="cancel">Cancel</button></p>` : ''}
           </div>`;
         break;
+      }
       case 'notfound':
         el.innerHTML = `
           <div class="state" role="status">
-            <p class="state-title">No object matches “${q}”.</p>
-            <p class="help">Check the spelling, or search by designation, like 2006 RH120.</p>
+            <p class="state-title">No ${esc(PHRASE[group.id][1])} matches “${q}”.</p>
+            ${group.id !== 'all'
+              ? `<p class="help">It may be in another group.</p>
+                 <p><button type="button" class="button" data-action="everything">Search everything (10–15 s)</button></p>`
+              : '<p class="help">Check the spelling, or search by designation, like 2006 RH120.</p>'}
           </div>`;
         break;
       case 'unknown':
@@ -314,7 +505,7 @@
           </div>`;
         break;
       case 'results':
-        el.innerHTML = resultsHtml();
+        el.innerHTML = resultsHtml(group);
         break;
       case 'detail':
         el.innerHTML = detailHtml(state.detail);
@@ -322,25 +513,50 @@
     }
   }
 
-  function resultsHtml() {
+  function explainHtml() {
+    const near = ['earth', 'jupiter'].includes(currentSort()) ? currentSort() : focusPlanet();
+    const planet = near === 'jupiter' ? "Jupiter's" : "Earth's";
+    return `
+      <div class="explain" id="explain">
+        <dl>
+          <dt>Near-Earth</dt><dd>Comes within 1.3 times Earth's distance from the Sun.</dd>
+          <dt>Main belt</dt><dd>Between Mars and Jupiter, where most asteroids are.</dd>
+          <dt>Jupiter trojan</dt><dd>Shares Jupiter's orbit, ahead of or behind it.</dd>
+          <dt>Comet</dt><dd>Icy; grows a tail near the Sun.</dd>
+          <dt>“about 4 km”</dt><dd>Estimated from how bright it is. Measured sizes say “across”.</dd>
+          <dt>Passes … from ${planet} orbit</dt><dd>How close the object's path comes to ${planet} path. Sorting follows where the camera is; change it with Sort.</dd>
+        </dl>
+      </div>`;
+  }
+
+  function resultsHtml(group) {
     const rows = state.results.slice(0, state.shown);
     const left = state.results.length - rows.length;
     const n = state.results.length;
+    const label = `${n} ${esc(PHRASE[group.id][n === 1 ? 1 : 0])} ${n === 1 ? 'contains' : 'contain'}`;
     return `
       <div class="results-head">
-        <p class="results-count">${n} ${n === 1 ? 'object contains' : 'objects contain'} “${esc(state.query)}”</p>
-        <span class="results-order">Near Earth first</span>
+        <p class="results-count">${label} “${esc(state.query)}”</p>
       </div>
+      ${group.id !== 'all' ? `<p class="scope-note">Not here? <button type="button" class="text-button" data-action="everything">Search everything</button> (10–15 s)</p>` : ''}
+      <div class="results-tools">
+        <label class="sort">Sort
+          <select id="sort">
+            ${Object.entries(SORTS).map(([k, v]) => `<option value="${k}" ${k === currentSort() ? 'selected' : ''}>${esc(v)}</option>`).join('')}
+          </select>
+        </label>
+        <button type="button" class="text-button" data-action="explain" aria-expanded="${state.explain}" aria-controls="explain" style="font-size:12px">What do these mean?</button>
+      </div>
+      ${state.explain ? explainHtml() : ''}
       <ul class="result-list">
         ${rows.map((o) => `
           <li>
             <button type="button" class="result" data-result="${esc(o.id)}">
               <span class="result-name">${esc(o.display)}
-                ${o.neo ? '<span class="badge badge-near">Near Earth</span>' : ''}
-                ${o.kind === 'comet' ? '<span class="badge badge-comet">Comet</span>' : ''}
                 ${isAdded(o) ? '<span class="badge badge-added">Added</span>' : ''}
               </span>
-              <span class="result-meta">${esc([o.fullName !== o.display && o.fullName !== `(${o.display})` ? o.fullName : '', classLabel(o), sizeShort(o)].filter(Boolean).join(' · '))}</span>
+              <span class="result-meta">${esc(groupPhrase(o))} · ${esc(sizeShort(o))}</span>
+              ${rowNear(o)}
             </button>
           </li>`).join('')}
       </ul>
@@ -350,7 +566,11 @@
   function detailHtml(o) {
     const size = sizeLong(o);
     const orbit = orbitLine(o);
+    // Follow the sort the user picked; with a size or name sort, follow the focus.
+    const nearPlanet = ['earth', 'jupiter'].includes(currentSort()) ? currentSort() : focusPlanet();
+    const nearest = nearestLine(o, nearPlanet);
     const added = isAdded(o);
+    const item = state.added.find((x) => x.obj.id === o.id);
     const sub = o.fullName !== o.display && o.fullName !== `(${o.display})` ? o.fullName : '';
     const jpl = `https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html#/?sstr=${encodeURIComponent(o.id)}`;
     let actions;
@@ -360,20 +580,23 @@
         <button type="button" class="button block" disabled>Add to scene</button>`;
     } else if (added) {
       actions = `
-        <p class="added-state">✓ Added to the scene</p>
+        ${item.center !== 'Sun' ? `<p class="help" style="margin:0 0 8px">Orbit line drawn around ${esc(item.center)}.</p>` : ''}
         <div class="actions">
           <button type="button" class="button primary" data-action="fly">Fly to</button>
           <button type="button" class="button" data-action="remove">Remove</button>
         </div>`;
     } else {
       actions = `
-        <div class="field">
-          <label for="center">Draw the orbit around</label>
-          <select id="center">
-            ${CENTERS.map((c) => `<option ${c === state.center ? 'selected' : ''}>${c}</option>`).join('')}
-          </select>
-          <p class="help">Most asteroids and comets go around the Sun.</p>
-        </div>
+        <details class="more-options">
+          <summary>Orbit line drawn around: <b>${esc(state.center)}</b></summary>
+          <div class="field">
+            <label for="center">Draw the orbit line around</label>
+            <select id="center">
+              ${CENTERS.map((c) => `<option ${c === state.center ? 'selected' : ''}>${c}</option>`).join('')}
+            </select>
+            <p class="help">Asteroids and comets go around the Sun, so the line is drawn around it. Choose Earth to see how an object close to Earth moves around it, like 2026 QQ8 in 2026.</p>
+          </div>
+        </details>
         <button type="button" class="button primary block" data-action="add">Add to scene</button>`;
     }
     return `
@@ -381,14 +604,11 @@
       <article class="card">
         <h3 class="card-title" tabindex="-1">${esc(o.display)}</h3>
         ${sub ? `<p class="card-sub">${esc(sub)}</p>` : ''}
-        <div class="card-tags">
-          <span class="badge ${o.kind === 'comet' ? 'badge-comet' : 'badge-near'}" style="${o.kind === 'comet' ? '' : 'background:var(--dark-5);color:var(--dark-0)'}">${o.kind === 'comet' ? 'Comet' : o.cls === 'HYA' ? 'Interstellar' : 'Asteroid'}</span>
-          ${o.neo ? '<span class="badge badge-near">Near Earth</span>' : ''}
-        </div>
         <dl class="facts">
           <dt>Type</dt><dd>${esc(typeLine(o))}</dd>
           <dt>Size</dt><dd>${esc(size.text)}${size.note ? `<span class="note">${esc(size.note)}</span>` : ''}</dd>
           <dt>Orbit</dt><dd>${esc(orbit.text)}${orbit.note ? `<span class="note">${esc(orbit.note)}</span>` : ''}</dd>
+          ${nearest ? `<dt>Nearest</dt><dd>${esc(nearest.text)} from ${nearPlanet === 'jupiter' ? "Jupiter's" : "Earth's"} orbit<span class="note">${esc(nearest.note)}</span></dd>` : ''}
           <dt>3D model</dt><dd><span class="note" style="font-size:13px">None yet</span></dd>
         </dl>
         ${actions}
@@ -408,12 +628,12 @@
       const focused = state.focus === o.display;
       return `
         <div class="added-row">
-          <button type="button" class="icon-button small danger" data-remove="${i}" aria-label="Remove ${esc(o.display)}">
+          <button type="button" class="icon-button small danger" data-remove="${i}" aria-label="Remove ${esc(o.display)}" title="Remove">
             <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M5 12h14" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>
           </button>
           <button type="button" class="added-name" data-open="${i}">
             <strong>${esc(o.display)}</strong>
-            <span>${esc(classLabel(o))}${x.center !== 'Sun' ? ` · around ${esc(x.center)}` : ''}${focused ? ' · in focus' : ''}</span>
+            <span>${esc(groupPhrase(o))}${x.center !== 'Sun' ? ` · around ${esc(x.center)}` : ''}${focused ? ' · in focus' : ''}</span>
           </button>
           <button type="button" class="icon-button small ${focused ? 'is-focused' : ''}" data-fly="${i}" aria-label="Fly to ${esc(o.display)}" title="Fly to">
             <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4" stroke="currentColor" stroke-width="2"/></svg>
@@ -438,7 +658,6 @@
   }
 
   function announce(text) {
-    // The results area is a live region in each state; this adds a short summary for screen readers.
     let live = $('announcer');
     if (!live) {
       live = document.createElement('p');
@@ -455,20 +674,52 @@
 
   $('search-form').addEventListener('submit', (e) => {
     e.preventDefault();
-    runSearch($('search').value);
+    const scope = state.suggestOpen ? GROUPS[state.suggestIndex].id : null;
+    if (scope && scope !== defaultScope()) state.pickedScope = scope;
+    runSearch($('search').value, scope);
   });
 
-  $('search').addEventListener('input', () => { $('clear').hidden = !$('search').value; });
+  $('search').addEventListener('input', () => {
+    $('clear').hidden = !$('search').value;
+    openSuggest();
+  });
+
+  $('search').addEventListener('focus', openSuggest);
+
+  $('search').addEventListener('blur', () => setTimeout(closeSuggest, 150));
 
   $('search').addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-      $('search').value = '';
-      cancelSearch();
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!state.suggestOpen) return openSuggest();
+      const n = GROUPS.length;
+      state.suggestIndex = (state.suggestIndex + (e.key === 'ArrowDown' ? 1 : n - 1)) % n;
+      renderSuggest();
+    } else if (e.key === 'Enter') {
+      // Handle Enter here rather than relying on the form's implicit submit.
+      e.preventDefault();
+      $('search-form').requestSubmit();
+    } else if (e.key === 'Escape') {
+      if (state.suggestOpen) {
+        closeSuggest();
+      } else {
+        $('search').value = '';
+        cancelSearch();
+      }
     }
+  });
+
+  $('suggest').addEventListener('mousedown', (e) => {
+    const li = e.target.closest('[data-scope]');
+    if (!li) return;
+    e.preventDefault();
+    if (li.dataset.scope !== defaultScope()) state.pickedScope = li.dataset.scope;
+    runSearch($('search').value, li.dataset.scope);
   });
 
   $('clear').addEventListener('click', () => {
     $('search').value = '';
+    closeSuggest();
     cancelSearch();
   });
 
@@ -487,6 +738,11 @@
       render();
     } else if (d.action === 'cancel') {
       cancelSearch();
+    } else if (d.action === 'everything') {
+      runSearch(state.query, 'all');
+    } else if (d.action === 'explain') {
+      state.explain = !state.explain;
+      render();
     } else if (d.action === 'back') {
       backToResults();
     } else if (d.action === 'add') {
@@ -498,18 +754,28 @@
     } else if (d.remove !== undefined) {
       remove(state.added[+d.remove].obj);
     } else if (d.open !== undefined) {
-      const o = state.added[+d.open].obj;
-      openDetail(o, false);
+      openDetail(state.added[+d.open].obj, false);
     } else if (d.fly !== undefined) {
       flyTo(state.added[+d.fly].obj.display);
     } else if (d.visible !== undefined) {
       state.added[+d.visible].visible = t.checked;
       render();
+      if (state.focus === 'Sun') moveCamera();
     }
   });
 
   document.querySelector('.panel').addEventListener('change', (e) => {
-    if (e.target.id === 'center') state.center = e.target.value;
+    if (e.target.id === 'center') {
+      state.center = e.target.value;
+      const b = document.querySelector('.more-options summary b');
+      if (b) b.textContent = state.center;
+    } else if (e.target.id === 'sort') {
+      state.sort = e.target.value;
+      state.results = sortRows(state.allResults);
+      state.shown = 25;
+      render();
+      $('sort').focus();
+    }
   });
 
   document.addEventListener('keydown', (e) => {
@@ -520,15 +786,22 @@
 
   $('speed').addEventListener('change', (e) => { state.speed = e.target.value; });
 
+  $('proto-focus').addEventListener('change', (e) => setFocus(e.target.value));
+
   $('reset').addEventListener('click', () => {
-    Object.assign(state, { phase: 'idle', query: '', results: [], detail: null, added: [], focus: 'Earth', token: state.token + 1 });
+    Object.assign(state, {
+      phase: 'idle', query: '', scope: null, pickedScope: null, allResults: [], results: [], sort: null,
+      explain: false, detail: null, added: [], focus: 'Sun', token: state.token + 1
+    });
     $('search').value = '';
     $('toasts').innerHTML = '';
     render();
+    moveCamera(true);
     $('search').focus();
   });
 
-  window.addEventListener('resize', () => window.Sketch.draw($('sketch'), state));
+  window.addEventListener('resize', drawSketch);
 
   render();
+  moveCamera(true);
 })();

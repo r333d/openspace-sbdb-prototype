@@ -73,25 +73,24 @@
       ctx.fill();
     }
 
-    // Fit the view to the largest visible orbit around the Sun (at least Mars's orbit).
+    // The camera: centre (AU) and half-height of the view (AU), set and animated by the app.
     const shown = state.added.filter((x) => x.visible);
-    let extent = 1.75;
-    for (const x of shown) {
-      if (x.center === 'Sun' && x.obj.per) extent = Math.max(extent, Math.min(x.obj.a * (1 + x.obj.e) * 1.08, 36));
-    }
+    const view = state.view || { x: 0, y: 0, extent: overviewExtent(state) };
+    const extent = view.extent;
     const scale = (Math.min(w, h) / 2 - 30) / extent;
     const cx = w / 2;
     const cy = h / 2 + 8;
-    const toPx = ([x, y]) => [cx + x * scale, cy - y * scale];
+    const toPx = ([x, y]) => [cx + (x - view.x) * scale, cy - (y - view.y) * scale];
+    const sunPx = toPx([0, 0]);
 
     // Planet orbits and positions.
     const planetPx = {};
     for (const p of PLANETS) {
-      if (p.r > extent * 1.05) continue;
+      if (p.r > (extent + Math.hypot(view.x, view.y)) * 1.6) continue;
       ctx.strokeStyle = 'rgba(255,255,255,0.12)';
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.arc(cx, cy, p.r * scale, 0, 2 * Math.PI);
+      ctx.arc(sunPx[0], sunPx[1], p.r * scale, 0, 2 * Math.PI);
       ctx.stroke();
       const [px, py] = toPx(planetXY(p));
       planetPx[p.name] = [px, py];
@@ -108,12 +107,13 @@
     planetPx.Moon = planetPx.Earth;
 
     // The Sun.
-    const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, 16);
+    const [scx, scy] = sunPx;
+    const glow = ctx.createRadialGradient(scx, scy, 0, scx, scy, 16);
     glow.addColorStop(0, 'rgba(255,230,140,1)');
     glow.addColorStop(1, 'rgba(255,200,80,0)');
     ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.arc(cx, cy, 16, 0, 2 * Math.PI);
+    ctx.arc(scx, scy, 16, 0, 2 * Math.PI);
     ctx.fill();
 
     // Added objects.
@@ -141,7 +141,7 @@
         pos = toPx(ellipseXY(o, E0));
       } else {
         // Around a planet: the panel would pass the body to OpenSpace; the sketch only marks it.
-        const [px, py] = planetPx[x.center] || [cx, cy];
+        const [px, py] = planetPx[x.center] || sunPx;
         const r = 16;
         ctx.setLineDash([3, 3]);
         ctx.strokeStyle = `rgba(${TRAIL},0.9)`;
@@ -176,10 +176,39 @@
     // Scale note.
     ctx.fillStyle = 'rgba(255,255,255,0.4)';
     ctx.font = '12px ' + getComputedStyle(document.body).fontFamily;
-    const au = [0.5, 1, 2, 5, 10].filter((v) => v <= extent / 2.5).pop() || 0.5;
+    const au = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10].filter((v) => v <= extent / 2.5).pop() || 0.01;
     ctx.fillRect(w - 20 - au * scale, h - 22, au * scale, 2);
     ctx.fillText(`${au} AU`, w - 20 - au * scale, h - 28);
   }
 
-  window.Sketch = { draw };
+  // How far out the overview should reach: at least Mars's orbit, more for visible far orbits.
+  function overviewExtent(state) {
+    let extent = 1.75;
+    for (const x of state.added) {
+      if (x.visible && x.center === 'Sun' && x.obj.per) extent = Math.max(extent, Math.min(x.obj.a * (1 + x.obj.e) * 1.08, 36));
+    }
+    return extent;
+  }
+
+  // Where to point the camera for a focus: the Sun, a planet, or an added object.
+  function target(state) {
+    const f = state.focus;
+    if (f === 'Sun') return { x: 0, y: 0, extent: overviewExtent(state) };
+    const planet = PLANETS.find((p) => p.name === f);
+    if (planet) {
+      const [x, y] = planetXY(planet);
+      return { x, y, extent: Math.max(0.4, planet.r * 0.4) };
+    }
+    const item = state.added.find((a) => a.obj.display === f);
+    if (!item) return { x: 0, y: 0, extent: overviewExtent(state) };
+    if (item.center !== 'Sun') {
+      const host = PLANETS.find((p) => p.name === (item.center === 'Moon' ? 'Earth' : item.center));
+      const [x, y] = planetXY(host);
+      return { x, y, extent: 0.08 };
+    }
+    const [x, y] = ellipseXY(item.obj, currentE(item.obj));
+    return { x, y, extent: 0.3 };
+  }
+
+  window.Sketch = { draw, target };
 })();
