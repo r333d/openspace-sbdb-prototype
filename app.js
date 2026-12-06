@@ -99,7 +99,12 @@
   const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const fmtCount = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace('.0', '')} million` : n.toLocaleString('en-US'));
   const focusPlanet = () => (state.focus === 'Jupiter' ? 'jupiter' : 'earth');
-  const currentSort = () => state.sort || focusPlanet();
+  // The sort menu offers closeness to the focused planet, plus Earth as a way back.
+  // Jupiter only appears when the camera is at Jupiter.
+  const sortOptions = () => (focusPlanet() === 'jupiter'
+    ? ['jupiter', 'earth', 'size', 'name']
+    : ['earth', 'size', 'name']);
+  const currentSort = () => (sortOptions().includes(state.sort) ? state.sort : focusPlanet());
   const defaultScope = () => state.pickedScope || (state.focus === 'Jupiter' ? 'trojan' : 'neo');
 
   function classLabel(o) {
@@ -345,7 +350,9 @@
   let anim = null;
 
   function setFocus(name) {
+    const before = focusPlanet();
     state.focus = name;
+    if (focusPlanet() !== before) state.sort = null; // a new place gets its own default sort
     if (state.phase === 'results') state.results = sortRows(state.allResults);
     render();
     moveCamera();
@@ -539,7 +546,7 @@
       <div class="results-tools">
         <label class="sort">Sort
           <select id="sort">
-            ${Object.entries(SORTS).map(([k, v]) => `<option value="${k}" ${k === currentSort() ? 'selected' : ''}>${esc(v)}</option>`).join('')}
+            ${sortOptions().map((k) => [k, SORTS[k]]).map(([k, v]) => `<option value="${k}" ${k === currentSort() ? 'selected' : ''}>${esc(v)}</option>`).join('')}
           </select>
         </label>
         <button type="button" class="text-button" data-action="explain" aria-expanded="${state.explain}" aria-controls="explain" style="font-size:12px">What do these mean?</button>
