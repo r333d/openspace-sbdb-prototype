@@ -2,7 +2,8 @@
 // what adding, hiding, focusing and removing would do; OpenSpace draws the real thing.
 (function () {
   const DEG = Math.PI / 180;
-  const NOW_JD = Date.UTC(2026, 11, 6, 12) / 86400000 + 2440587.5; // matches the toolbar date
+  const NOW_JD = Date.UTC(2026, 11, 6, 12) / 86400000 + 2440587.5; // "today": when the data was saved
+  let T = NOW_JD; // the simulation date being drawn, set from state.time
   const J2000 = 2451545.0;
   const TRAIL = '51, 204, 115'; // OpenSpace's default small-body trail colour (0.2, 0.8, 0.45)
 
@@ -25,35 +26,57 @@
 
   // Seen from above: positions are projected onto the ecliptic plane.
   function planetXY(p) {
-    if (real(p)) return O.planetPosition(p.name, NOW_JD).slice(0, 2);
-    const L = (p.L0 + (360 / p.P) * (NOW_JD - J2000)) * DEG;
+    if (real(p)) return O.planetPosition(p.name, T).slice(0, 2);
+    const L = (p.L0 + (360 / p.P) * (T - J2000)) * DEG;
     return [p.r * Math.cos(L), p.r * Math.sin(L)];
   }
 
-  const objectXY = (o, jd = NOW_JD) => O.position(o, jd).slice(0, 2);
+  const objectXY = (o, jd = T) => O.position(o, jd).slice(0, 2);
   const earthXY = () => planetXY(PLANETS[2]);
 
-  // An object's path seen from Earth over the past year, Earth at the origin.
-  const FROM_EARTH_DAYS = 365;
+  // An object's path seen from Earth over the chosen length, Earth at the origin: [[x, y, z, jd], …].
   const pathCache = new WeakMap();
-  function pathFromEarth(o) {
-    if (!pathCache.has(o)) pathCache.set(o, O.relativePath(o, 'Earth', NOW_JD - FROM_EARTH_DAYS, NOW_JD, 365));
-    return pathCache.get(o);
+  function pathFromEarth(o, days) {
+    const c = pathCache.get(o);
+    if (c && c.T === T && c.days === days) return c.pts;
+    const n = Math.round(Math.min(900, Math.max(120, days * 2)));
+    const rel = O.relativePath(o, 'Earth', T - days, T, n);
+    const pts = rel.map((q, k) => [q[0], q[1], q[2], T - days + (days * k) / n]);
+    pathCache.set(o, { T, days, pts });
+    return pts;
   }
 
-  // A trail that fades behind the object, like OpenSpace's trails. pts run oldest to newest.
-  function drawTrail(ctx, pts, focused, floor = 0.08) {
+  // How sure the path is at a date: 1 while telescopes saw the object, then fading with distance
+  // from those dates (to a floor), because a simple orbit drifts from the real one.
+  function certainty(o, jd) {
+    if (o.firstObs == null || o.lastObs == null) return null; // unknown: drawn as before
+    const outside = jd < o.firstObs ? o.firstObs - jd : jd > o.lastObs ? jd - o.lastObs : 0;
+    return outside === 0 ? 1 : Math.max(0.25, 0.7 - outside / (5 * 365));
+  }
+
+  // A trail that fades behind the object, like OpenSpace's trails. pts: [[px, py, jd], …], oldest first.
+  // Solid where the object was observed, dotted where its path is estimated.
+  function drawTrail(ctx, o, pts, focused, floor = 0.08) {
     const n = pts.length - 1;
+    let dash = 0; // keeps the dotted pattern continuous from segment to segment
+    ctx.lineWidth = focused ? 2.5 : 1.8;
     for (let k = 1; k <= n; k++) {
       const age = 1 - k / n; // 0 for the newest segment
-      ctx.strokeStyle = `rgba(${TRAIL},${(0.95 - floor) * (1 - age) + floor})`;
-      ctx.lineWidth = focused ? 2.5 : 1.8;
+      const c = certainty(o, (pts[k - 1][2] + pts[k][2]) / 2);
+      const alpha = ((0.95 - floor) * (1 - age) + floor) * (c === null ? 1 : c);
+      ctx.strokeStyle = `rgba(${TRAIL},${alpha})`;
+      ctx.setLineDash(c !== null && c < 1 ? [4, 4] : []);
+      ctx.lineDashOffset = -dash;
       ctx.beginPath();
       ctx.moveTo(pts[k - 1][0], pts[k - 1][1]);
       ctx.lineTo(pts[k][0], pts[k][1]);
       ctx.stroke();
+      dash += Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]);
     }
+    ctx.setLineDash([]);
   }
+
+  const AGO = { 30: 'A month ago', 365: 'A year ago', 1826: '5 years ago' };
 
   // Deterministic star field.
   const stars = [];
@@ -62,6 +85,7 @@
   for (let k = 0; k < 260; k++) stars.push([rand(), rand(), rand() * 1.2 + 0.2, rand() * 0.6 + 0.2]);
 
   function draw(canvas, state) {
+    T = state.time ?? NOW_JD;
     const dpr = window.devicePixelRatio || 1;
     const w = canvas.clientWidth;
     const h = canvas.clientHeight;
@@ -133,16 +157,19 @@
       const focused = state.focus === x.obj.display;
       let pts;
       if (x.fromEarth) {
-        // Seen from Earth: the past year of its path, drawn around wherever Earth is now.
+        // Seen from Earth: its path over the chosen length, drawn around wherever Earth is now.
         const [ex, ey] = earthXY();
-        pts = pathFromEarth(o).map((q) => toPx([ex + q[0], ey + q[1]]));
+        pts = pathFromEarth(o, x.pathDays).map((q) => toPx([ex + q[0], ey + q[1]]).concat(q[3]));
       } else {
         // Around the Sun: one full orbit behind it.
         const steps = 240;
-        pts = Array.from({ length: steps + 1 }, (_, k) => toPx(objectXY(o, NOW_JD - o.per * (1 - k / steps))));
+        pts = Array.from({ length: steps + 1 }, (_, k) => {
+          const jd = T - o.per * (1 - k / steps);
+          return toPx(objectXY(o, jd)).concat(jd);
+        });
       }
       // The path seen from Earth fades less, so its whole loop reads, and says where it starts.
-      drawTrail(ctx, pts, focused, x.fromEarth ? 0.3 : 0.08);
+      drawTrail(ctx, o, pts, focused, x.fromEarth ? 0.3 : 0.08);
       const pos = pts[pts.length - 1];
       if (x.fromEarth) {
         ctx.fillStyle = 'rgba(255,255,255,0.5)';
@@ -150,7 +177,7 @@
         ctx.beginPath();
         ctx.arc(pts[0][0], pts[0][1], 2, 0, 2 * Math.PI);
         ctx.fill();
-        ctx.fillText('A year ago', pts[0][0] + 6, pts[0][1] + 4);
+        ctx.fillText(AGO[x.pathDays] || '', pts[0][0] + 6, pts[0][1] + 4);
       }
 
       // Marker and label: what OpenSpace's Position node lacks today.
@@ -192,6 +219,7 @@
 
   // Where to point the camera for a focus: the Sun, a planet, or an added object.
   function target(state) {
+    T = state.time ?? NOW_JD;
     const f = state.focus;
     if (f === 'Sun') return { x: 0, y: 0, extent: overviewExtent(state) };
     const planet = PLANETS.find((p) => p.name === f);
@@ -204,12 +232,18 @@
     if (item.fromEarth) {
       // Centre on Earth and fit the whole path.
       const [x, y] = earthXY();
-      const reach = Math.max(...pathFromEarth(item.obj).map((q) => Math.hypot(q[0], q[1])));
+      const reach = Math.max(...pathFromEarth(item.obj, item.pathDays).map((q) => Math.hypot(q[0], q[1])));
       return { x, y, extent: Math.max(0.02, reach * 1.15) };
     }
     const [x, y] = objectXY(item.obj);
     return { x, y, extent: 0.3 };
   }
 
-  window.Sketch = { draw, target, NOW_JD };
+  // Distance from Earth on the current date (AU), for the card.
+  function distanceFromEarth(o, jd) {
+    const q = O.relativePath(o, 'Earth', jd, jd, 1)[0];
+    return Math.hypot(q[0], q[1], q[2]);
+  }
+
+  window.Sketch = { draw, target, distanceFromEarth, NOW_JD };
 })();

@@ -8,6 +8,7 @@ so it replays these real answers instead. Run from the repository root:
 import glob
 import json
 import os
+from datetime import datetime, timezone
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, 'data')
@@ -18,6 +19,29 @@ def num(v):
         return float(v)
     except (TypeError, ValueError):
         return None
+
+
+def jd(text, fmt):
+    """'2026-08-19' or '2028-Jan-05 12:30' -> Julian date."""
+    if not text:
+        return None
+    try:
+        t = datetime.strptime(text.strip(), fmt).replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+    return round(t.timestamp() / 86400 + 2440587.5, 4)
+
+
+def approaches(d):
+    """Close approaches to Earth, from sbdb.api's ca_data: date, distance and its range (AU)."""
+    out = []
+    for c in d.get('ca_data', []):
+        if c.get('body') != 'Earth':
+            continue
+        out.append({'jd': jd(c['cd'], '%Y-%b-%d %H:%M'), 'dist': num(c['dist']),
+                    'min': num(c.get('dist_min')), 'max': num(c.get('dist_max')),
+                    'sigmaMin': num(c.get('sigma_t'))})
+    return out
 
 
 def display_name(full_name, name, pdes, prefix):
@@ -49,6 +73,7 @@ def from_query_row(fields, row):
         'om': num(r['om']), 'w': num(r['w']), 'ma': num(r['ma']),
         'epoch': num(r['epoch']), 'per': num(r['per']),
         'moid': num(r.get('moid')), 'moidJup': num(r.get('moid_jup')),
+        'firstObs': jd(r.get('first_obs'), '%Y-%m-%d'), 'lastObs': jd(r.get('last_obs'), '%Y-%m-%d'),
     }
 
 
@@ -80,6 +105,9 @@ def from_lookup(d):
         'om': num(el.get('om')), 'w': num(el.get('w')), 'ma': num(el.get('ma')),
         'epoch': num(d['orbit'].get('epoch')), 'per': num(el.get('per')),
         'moid': num(d['orbit'].get('moid')), 'moidJup': num(d['orbit'].get('moid_jup')),
+        'firstObs': jd(d['orbit'].get('first_obs'), '%Y-%m-%d'),
+        'lastObs': jd(d['orbit'].get('last_obs'), '%Y-%m-%d'),
+        'approaches': approaches(d) if 'ca_data' in d else None,
     }
 
 
@@ -109,6 +137,11 @@ def main():
         d = json.load(open(f))
         term = os.path.splitext(os.path.basename(f))[0]
         searches[term] = [from_query_row(d['fields'], row) for row in d['data']]
+    # Close approaches come only with an exact lookup; share them with the same object in search results.
+    for rows in searches.values():
+        for row in rows:
+            if row['id'].lower() in lookups:
+                row['approaches'] = lookups[row['id'].lower()]['approaches']
 
     # Group sizes and timings measured on 6 Dec 2026 (a name search limited to a group).
     groups = [

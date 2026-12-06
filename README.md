@@ -19,6 +19,8 @@ It's a design sketch, not OpenSpace: the 3D view is a flat drawing seen from abo
 
 "Focus" at the top stands for where the camera is in OpenSpace. Set it to Venus or Mars and results sort by closeness to that planet's orbit; at Jupiter, searches also start in Jupiter trojans. Click the empty search field to see your recent searches. "Search speed" switches between JPL's real delays and fast ones.
 
+Click the date in the toolbar to open a Time panel like OpenSpace's: play forwards or backwards, or go to a date. Add 2026 QQ8, turn on "Show its path as seen from Earth", then "Go to its next close pass".
+
 ## Design decisions
 
 - **Search on Enter, like the GeoLocation panel.** JPL's name searches are too slow to search while typing.
@@ -31,7 +33,8 @@ It's a design sketch, not OpenSpace: the 3D view is a flat drawing seen from abo
 - **Rows that explain themselves.** Each row says the group and size in words ("Near-Earth asteroid · about 2 m"). When sorted by closeness, it adds the distance in km ("Passes 562,000 km from Earth's orbit"), so the order makes sense. "What do these mean?" explains each term.
 - **Names people recognise.** "Bennu", "1998 QQ8", "1P/Halley", never internal identifiers. The full designation stays one line below.
 - **A card before adding**, as Alexander suggested: name, type in plain words, size, orbit. Sizes estimated from brightness say so ("About 1.4–3.2 m, estimated from how bright it is"), because most small objects have no measured size. A "3D model" row leaves room for models from DAMIT later (OpenSpace#4296).
-- **"Show its path as seen from Earth", only where it helps.** Alexander plans an option to draw a trail around a body other than the Sun. Its use is objects that travel alongside Earth: 2026 QQ8 goes around the Sun every 359 days, so around the Sun its line sits almost on Earth's orbit, while seen from Earth it circles us. A dropdown of bodies before adding confused people, so every object is added around the Sun, and after adding, objects that came within 0.1 AU (15 million km) of Earth in the past year get one switch. The sketch draws the past year of the path around Earth, worked out from both orbits, and says it's approximate.
+- **"Show its path as seen from Earth", only where it helps.** Alexander plans an option to draw a trail around a body other than the Sun. Its use is objects that travel alongside Earth: 2026 QQ8 goes around the Sun every 359 days, so around the Sun its line sits almost on Earth's orbit, while seen from Earth it circles us. A dropdown of bodies before adding confused people, so every object is added around the Sun. After adding, objects whose orbit comes within 0.05 AU of Earth's get one switch, with a path length (1 month, 1 year, 5 years). The sketch draws the path around Earth, worked out from both orbits, and it follows the simulation time like any OpenSpace trail.
+- **Say where the data runs out.** The card shows when telescopes saw the object ("Observed: 19 Aug – 21 Nov 2026, 94 days"). The path is solid over those dates and dotted before and after, fading further out. Under the switch, the card says how far the object is from Earth on the current date. When it's far, it offers JPL's next close pass (within 0.05 AU) as a jump. At a close pass, it gives JPL's distance, and when the sketch's simpler orbit disagrees, it says the drawn path isn't reliable there. A pass outside the years the sketch can show (1800–2050) is named, not offered.
 - **One row per added object**, standing for both scene nodes (position and trail), with remove, fly to, and show/hide.
 - **Remove without a confirmation dialog, with Undo instead.** Adding back is one click, so a dialog calling it "irreversible" isn't needed. If the view was focused on the object, it moves to the Sun first, as the Exoplanets panel does.
 - **After adding, the view is the confirmation.** The object appears with a label and marker, and the card swaps "Add to scene" for "Fly to" and "Remove". No success message, though screen readers hear one. "Fly to" moves the camera to the object. Today the position node has nothing drawn on it.
@@ -41,14 +44,14 @@ It's a design sketch, not OpenSpace: the 3D view is a flat drawing seen from abo
 
 1. Can the search go through OpenSpace (Lua) for both APIs, the fast lookup and the slower Query API, with a way to cancel?
 2. Should "Fly to" be available before adding, as in GeoLocation?
-3. For objects close to Earth, like 2026 QQ8: the path seen from Earth here leaves out Earth's pull, which bends it most when the object is closest. Is a path from JPL Horizons in scope later? And does one switch for Earth cover the use case, or are other bodies needed?
+3. For objects close to Earth: an orbit from the database's elements leaves out the planets' pull, and at close passes the gap is large. At these passes, JPL's full calculation and the sketch's simple orbit give 1.4 vs 7.4 million km for 2026 QQ8 (13 Dec 2026), 4.0 vs 6.1 million km for 2006 RH120 (Aug 2028), and 37,000 km vs 3.1 million km for Apophis (13 Apr 2029). Does OpenSpace's Kepler orbit for these objects show the same gap? If so, is a path from JPL Horizons in scope for close passes? And does one switch for Earth cover the use case, or are other bodies needed?
 4. Where should added objects appear in the Scene panel? Today they go to "Solar System › SBDB"; "Small Bodies" may read better.
 5. Should "near Venus" mean the orbits (stable, what's shown here) or where objects are right now at the simulation time (changes as time runs)?
 6. Which groups belong in the list? Main-belt asteroids (over a million) would be as slow as everything; Centaurs or trans-Neptunian objects may suit a focus on the outer planets.
 
 ## Running it locally
 
-It's a static page: serve the folder with any web server, for example `python3 -m http.server`, and open http://localhost:8000. `tools/build-fixtures.py` rebuilds `data/fixtures.js` from the saved JPL answers in `data/lookup` and `data/query`.
+It's a static page: serve the folder with any web server, for example `python3 -m http.server`, and open http://localhost:8000. `tools/fetch-data.sh` saves the JPL answers again into `data/lookup` and `data/query` and runs `tools/build-fixtures.py`, which rebuilds `data/fixtures.js`.
 
 ## Credits
 

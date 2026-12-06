@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Small-Body Database panel: prototype for OpenSpace</title>
   <meta name="description" content="A clickable design prototype for a panel that adds asteroids and comets from the NASA/JPL Small-Body Database to OpenSpace.">
-  <link rel="stylesheet" href="style.css?v=14">
+  <link rel="stylesheet" href="style.css?v=18">
 </head>
 <body>
   <header class="proto-bar">
@@ -44,6 +44,35 @@
       <canvas id="sketch" role="img" aria-label="Sketch of the 3D view: the inner Solar System seen from above, with any added objects and their orbits."></canvas>
       <p class="stage-caption">Sketch of the 3D view, seen from above the Solar System</p>
       <div id="toasts" class="toasts" aria-live="polite"></div>
+      <section id="time-panel" class="time-panel" aria-labelledby="time-title" hidden>
+        <header class="time-head">
+          <h2 id="time-title">Time</h2>
+          <button type="button" id="time-close" class="icon-button small" aria-label="Close Time panel">&times;</button>
+        </header>
+        <p id="time-readout" class="time-readout">06 Dec 2026, 12:00 UTC</p>
+        <div class="time-row">
+          <button type="button" id="time-play" class="button primary">Play</button>
+          <label class="time-field">Speed
+            <select id="time-rate">
+              <option value="-365.25">1 year per second, backwards</option>
+              <option value="-30.44">1 month per second, backwards</option>
+              <option value="-7">1 week per second, backwards</option>
+              <option value="-1">1 day per second, backwards</option>
+              <option value="1">1 day per second</option>
+              <option value="7">1 week per second</option>
+              <option value="30.44" selected>1 month per second</option>
+              <option value="365.25">1 year per second</option>
+            </select>
+          </label>
+        </div>
+        <div class="time-row">
+          <label class="time-field">Go to date
+            <input type="date" id="time-date" min="1800-01-01" max="2050-12-31" value="2026-12-06">
+          </label>
+          <button type="button" id="time-today" class="button">Today</button>
+        </div>
+        <p id="time-limit" class="help">This sketch can show 1800 to 2050. “Today” is 6 Dec 2026, when the data was saved.</p>
+      </section>
     </main>
 
     <aside class="dock" aria-labelledby="panel-tab">
@@ -90,9 +119,9 @@
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4" stroke="currentColor" stroke-width="1.6"/></svg>
         <span class="tool-stack"><span id="focus-name" class="tool-value">Sun</span><span class="tool-hint">Focus</span></span>
       </div>
-      <div class="tool tool-wide" aria-hidden="true">
-        <span class="tool-stack"><span class="tool-value">Sun, 06 Dec 2026 12:00:00 GMT</span><span class="tool-hint">Realtime</span></span>
-      </div>
+      <button type="button" id="time-button" class="tool tool-wide tool-button" aria-expanded="false" aria-controls="time-panel">
+        <span class="tool-stack"><span id="time-value" class="tool-value">Sun, 06 Dec 2026 12:00:00 GMT</span><span id="time-hint" class="tool-hint">Paused</span></span>
+      </button>
       <div class="tool tool-active">
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 15c3-8 13-11 18-6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2 2"/><path d="M9.5 10.5c1.5-2.5 5-2.8 6.6-.8 1.4 1.8.6 4.9-1.7 6-2.2 1.1-5.2.4-5.7-1.8-.3-1.2.2-2.4.8-3.4z" fill="currentColor"/></svg>
         <span class="tool-label">Small Bodies</span>
@@ -100,9 +129,9 @@
     </footer>
   </div>
 
-  <script src="data/fixtures.js?v=14"></script>
-  <script src="orbits.js?v=14"></script>
-  <script src="sketch.js?v=14"></script>
-  <script src="app.js?v=14"></script>
+  <script src="data/fixtures.js?v=18"></script>
+  <script src="orbits.js?v=18"></script>
+  <script src="sketch.js?v=18"></script>
+  <script src="app.js?v=18"></script>
 </body>
 </html>

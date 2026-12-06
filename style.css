@@ -651,3 +651,59 @@ button, input, select { font: inherit; color: inherit; }
 .suggest-head { display: flex; justify-content: space-between; align-items: baseline; margin: 0; padding: 6px 8px 2px; font-size: 12px; color: var(--muted); }
 .suggest [role="group"] + [role="group"] { margin-top: 4px; border-top: 1px solid var(--dark-4); padding-top: 4px; }
 .suggest .s-clear { font-size: 12px; }
+
+/* ---------- Time panel (floating, like OpenSpace's) ---------- */
+
+.tool-button { border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; height: 100%; }
+.tool-button:hover, .tool-button[aria-expanded="true"] { background: var(--dark-7); }
+
+.time-panel {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  z-index: 6;
+  width: 300px;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--dark-4);
+  border-radius: var(--radius);
+  background: var(--dark-7);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+.time-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+.time-head h2 { margin: 0; font-size: 14px; font-weight: 600; }
+.time-readout { margin: 0 0 10px; font-size: 18px; font-variant-numeric: tabular-nums; }
+.time-row { display: flex; align-items: flex-end; gap: 8px; margin-bottom: 10px; }
+.time-field { display: flex; flex-direction: column; gap: 4px; flex: 1; font-size: 12px; color: var(--muted); }
+.time-field select, .time-field input {
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--dark-4);
+  border-radius: var(--radius);
+  background: var(--dark-6);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  color-scheme: dark;
+}
+#time-play { min-width: 72px; }
+.time-panel .help { margin: 0; }
+.time-panel .help.at-limit { color: var(--yellow); }
+
+/* Path seen from Earth: length, status and the jump to a close pass. */
+.path-length { display: flex; align-items: center; gap: 8px; margin: 8px 0 0 46px; font-size: 12px; color: var(--muted); }
+.path-length select {
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid var(--dark-4);
+  border-radius: var(--radius);
+  background: var(--dark-6);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+.path-status { margin: 6px 0 0 46px; }
+.path-status .help { margin: 0; }
+.path-status .button { margin-top: 8px; }
+.legend-solid, .legend-dotted { display: inline-block; width: 18px; height: 0; margin: 0 3px 3px 0; vertical-align: middle; border-top: 2px solid rgb(51, 204, 115); }
+.legend-dotted { border-top-style: dashed; opacity: 0.8; }

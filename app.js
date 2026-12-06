@@ -61,17 +61,28 @@
   const isPlanet = (k) => FOCUS_PLANETS.includes(k);
   const sortLabel = (k) => (isPlanet(k) ? `Closest to ${k}'s orbit` : { size: 'Largest first', name: 'Name (A–Z)' }[k]);
 
-  // Objects that came within 0.1 AU (15 million km) of Earth in the past year get a toggle to show
-  // their path as seen from Earth, which is where their movement makes sense (2026 QQ8 circles us).
-  const nearEarthCache = new Map();
-  function nearEarthLately(o) {
-    if (!canAdd(o)) return false;
-    if (!nearEarthCache.has(o.id)) {
-      const now = window.Sketch.NOW_JD;
-      const path = window.Orbits.relativePath(o, 'Earth', now - 365, now, 120);
-      nearEarthCache.set(o.id, Math.min(...path.map((p) => Math.hypot(p[0], p[1], p[2]))) < 0.1);
-    }
-    return nearEarthCache.get(o.id);
+  // Objects whose orbit comes within 0.05 AU of Earth's get a switch to show their path as seen
+  // from Earth: for an object travelling alongside Earth, like 2026 QQ8, that's where its movement
+  // makes sense (it circles us). The card then says how near it is on the current date.
+  const passesNearEarth = (o) => canAdd(o) && o.moid != null && o.moid < 0.05;
+
+  // ---------- Dates ----------
+
+  const AU_KM = 149.6e6;
+  const jdToDate = (jd) => new Date((jd - 2440587.5) * 86400000);
+  const dateToJd = (d) => d.getTime() / 86400000 + 2440587.5;
+  // The sketch's planet positions are good from 1800 to 2050.
+  const JD_MIN = dateToJd(new Date(Date.UTC(1800, 0, 1)));
+  const JD_MAX = dateToJd(new Date(Date.UTC(2050, 11, 31, 23, 59)));
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function fmtDay(jd) {
+    const d = jdToDate(jd);
+    return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+  }
+  function fmtDist(au) {
+    const km = au * AU_KM;
+    if (km < 1e6) return `${(Math.round(km / 1000) * 1000).toLocaleString('en-US')} km`;
+    return `${(km / 1e6).toFixed(km < 1e7 ? 1 : 0)} million km`;
   }
 
   const state = {
@@ -92,6 +103,9 @@
     speed: 'real',
     token: 0,
     started: 0,
+    time: window.Sketch.NOW_JD, // the simulation date (Julian date)
+    playing: false,
+    rate: 30.44, // days per second
     suggestOpen: false,
     suggestIndex: -1, // the highlighted item in the dropdown; -1 for none
     recent: loadRecent(),
@@ -463,6 +477,7 @@
   // ---------- Focus and the camera ----------
 
   let anim = null;
+  let cameraMoving = false;
 
   function setFocus(name) {
     const before = focusPlanet();
@@ -478,9 +493,11 @@
     const from = state.view || to;
     if (instant || reducedMotion() || !state.view) {
       state.view = to;
+      cameraMoving = false;
       drawSketch();
       return;
     }
+    cameraMoving = true;
     const start = performance.now();
     const dur = 1100;
     cancelAnimationFrame(anim);
@@ -494,6 +511,7 @@
       };
       drawSketch();
       if (t < 1) anim = requestAnimationFrame(step);
+      else cameraMoving = false;
     };
     anim = requestAnimationFrame(step);
   }
@@ -502,11 +520,88 @@
     window.Sketch.draw($('sketch'), state);
   }
 
+  // ---------- Time ----------
+  // Like OpenSpace's Time panel: play forwards or backwards at a chosen speed, or jump to a date.
+  // Everything in the sketch follows the date; the camera follows its focus.
+
+  let playFrame = null;
+  let lastFrame = 0;
+  let lastStatus = 0;
+
+  function setTime(jd) {
+    const clamped = Math.min(JD_MAX, Math.max(JD_MIN, jd));
+    state.time = clamped;
+    $('time-limit').classList.toggle('at-limit', clamped !== jd);
+    return clamped === jd;
+  }
+
+  function play() {
+    if (state.playing) return;
+    state.playing = true;
+    lastFrame = performance.now();
+    playFrame = requestAnimationFrame(frame);
+    updateTimeUI();
+  }
+
+  function pause() {
+    state.playing = false;
+    cancelAnimationFrame(playFrame);
+    updateTimeUI();
+  }
+
+  function frame(now) {
+    const dt = Math.min(0.25, (now - lastFrame) / 1000); // no big leap after the tab was hidden
+    lastFrame = now;
+    if (!setTime(state.time + state.rate * dt)) {
+      pause(); // reached 1800 or 2050
+    }
+    followFocus();
+    drawSketch();
+    updateTimeUI();
+    if (now - lastStatus > 300) { // the card's distance line, a few times a second
+      lastStatus = now;
+      const el = $('path-status');
+      if (el && state.detail) {
+        const item = state.added.find((x) => x.obj.id === state.detail.id);
+        if (item) {
+          const html = pathStatusHtml(state.detail, item);
+          if (el.innerHTML !== html) el.innerHTML = html;
+        }
+      }
+    }
+    if (state.playing) playFrame = requestAnimationFrame(frame);
+  }
+
+  // While time runs, keep the focus in the middle of the view at the same zoom.
+  function followFocus() {
+    if (state.focus === 'Sun' || cameraMoving || !state.view) return;
+    const t = window.Sketch.target(state);
+    state.view = { x: t.x, y: t.y, extent: state.view.extent };
+  }
+
+  function updateTimeUI() {
+    const d = jdToDate(state.time);
+    $('time-value').textContent = d.toUTCString();
+    const rateText = $('time-rate').selectedOptions[0].textContent;
+    $('time-hint').textContent = state.playing ? rateText : 'Paused';
+    $('time-readout').textContent = `${fmtDay(state.time)}, ${d.toISOString().slice(11, 16)} UTC`;
+    $('time-play').textContent = state.playing ? 'Pause' : 'Play';
+    $('time-play').setAttribute('aria-pressed', String(state.playing));
+    if (document.activeElement !== $('time-date')) $('time-date').value = d.toISOString().slice(0, 10);
+  }
+
+  // After a jump in time: redraw everything and move the camera to the focus there.
+  function jumpTo(jd) {
+    setTime(jd);
+    render();
+    moveCamera();
+  }
+
   // ---------- Adding, focusing, removing ----------
 
   function add(o) {
     if (isAdded(o) || !canAdd(o)) return;
-    state.added.push({ obj: o, fromEarth: false, visible: true });
+    state.added.push({ obj: o, fromEarth: false, pathDays: 365, visible: true });
     render();
     if (state.focus === 'Sun') moveCamera(); // the overview may need to grow
     // No visible notice: the object appears in the view and the list. Screen readers still hear it.
@@ -549,6 +644,7 @@
     $('focus-name').textContent = state.focus;
     syncFocusControl();
     $('clear').hidden = !$('search').value;
+    updateTimeUI();
     drawSketch();
   }
 
@@ -681,6 +777,63 @@
       ${left > 0 ? `<button type="button" class="button more" data-action="more">Show ${Math.min(25, left)} more (${left} not shown)</button>` : ''}`;
   }
 
+  // When telescopes saw the object. Outside those dates its path is estimated, drawn dotted.
+  function observedHtml(o) {
+    if (o.firstObs == null || o.lastObs == null) return '';
+    const days = Math.round(o.lastObs - o.firstObs);
+    const [a, b] = [jdToDate(o.firstObs), jdToDate(o.lastObs)];
+    const text = days < 730
+      ? `${fmtDay(o.firstObs).replace(/ \d{4}$/, a.getUTCFullYear() === b.getUTCFullYear() ? '' : ` ${a.getUTCFullYear()}`)} – ${fmtDay(o.lastObs)}`
+      : `${a.getUTCFullYear()} – ${b.getUTCFullYear()}`;
+    const note = days < 730 ? `${days} days. Before and after, its path is estimated.` : 'Outside these years, its path is estimated.';
+    return `<dt>Observed</dt><dd>${esc(text)}<span class="note">${esc(note)}</span></dd>`;
+  }
+
+  // Close passes: JPL's close approaches to Earth within 0.05 AU (7.5 million km). JPL works these
+  // out with the planets' pull, unlike the sketch.
+  function approachesOf(o) {
+    return (o.approaches || []).filter((a) => a.jd != null && a.dist < 0.05).sort((a, b) => a.jd - b.jd);
+  }
+
+  // What the card says under the switch: how near the object is on the current date, and a way to
+  // a date when it's near, using JPL's close approaches.
+  function pathStatusHtml(o, item) {
+    if (!item.fromEarth) {
+      return '<p class="help">Its orbit comes close to Earth\'s. Seen from Earth, its path shows how it moves around us.</p>';
+    }
+    const t = state.time;
+    const d = window.Sketch.distanceFromEarth(o, t);
+    const list = approachesOf(o);
+    const here = list.find((a) => Math.abs(a.jd - t) < 0.5);
+    let html;
+    if (here) {
+      html = `<p class="help">Closest to Earth on this date, by JPL's full calculation: ${esc(fmtDist(here.dist))}.`;
+      // The sketch leaves out the planets' pull; say so when it disagrees with JPL.
+      if (Math.abs(d - here.dist) > Math.max(0.01, 2 * ((here.max ?? here.dist) - (here.min ?? here.dist)))) {
+        html += ` The sketch's simpler orbit, without the planets' pull, puts it ${esc(fmtDist(d))} away, so near this pass the drawn path isn't reliable.`;
+      }
+      html += '</p>';
+    } else if (d < 0.1) {
+      html = `<p class="help">${esc(fmtDist(d))} from Earth on this date. <span class="legend-solid"></span>Solid: dates when telescopes saw it. <span class="legend-dotted"></span>Dotted: before or after. Approximate: Earth's pull isn't included.</p>`;
+    } else {
+      html = `<p class="help">Far from Earth on this date: ${esc(fmtDist(d))}. Seen from here, its path is a wide loop.</p>`;
+    }
+    // A way to a close pass: the next one after this date, or the last one if none is left.
+    const next = list.find((a) => a.jd > t + 0.5) || null;
+    const pass = next || list.filter((a) => a.jd < t - 0.5).pop() || null;
+    if (pass) {
+      const word = next ? 'next' : 'last';
+      if (pass.jd < JD_MIN || pass.jd > JD_MAX) {
+        html += `<p class="help">Its ${word} close pass, ${esc(fmtDay(pass.jd))}, is outside the years this sketch can show (1800–2050).</p>`;
+      } else {
+        html += `<button type="button" class="button" data-action="jump" data-jd="${pass.jd}">Go to its ${word} close pass, ${esc(fmtDay(pass.jd))}</button>`;
+      }
+    } else if (!o.approaches) {
+      html += '<p class="help">No close approaches loaded for it.</p>';
+    }
+    return html;
+  }
+
   function detailHtml(o) {
     const size = sizeLong(o);
     const orbit = orbitLine(o);
@@ -698,16 +851,20 @@
         <button type="button" class="button block" disabled>Add to scene</button>`;
     } else if (added) {
       actions = `
-        ${nearEarthLately(o) ? `
+        ${passesNearEarth(o) ? `
           <div class="toggle-field">
             <label class="switch">
-              <input type="checkbox" role="switch" data-action="from-earth" ${item.fromEarth ? 'checked' : ''} aria-describedby="from-earth-help">
+              <input type="checkbox" role="switch" data-action="from-earth" ${item.fromEarth ? 'checked' : ''} aria-describedby="path-status">
               <span class="switch-track" aria-hidden="true"></span>
               <span>Show its path as seen from Earth</span>
             </label>
-            <p id="from-earth-help" class="help">${item.fromEarth
-              ? 'Its path over the past year, around Earth. Approximate: Earth’s pull isn’t included.'
-              : 'It has been near Earth this past year. Seen from here, its path circles around us.'}</p>
+            ${item.fromEarth ? `
+              <label class="path-length">Path length
+                <select data-action="path-length">
+                  ${[[30, '1 month'], [365, '1 year'], [1826, '5 years']].map(([d, t]) => `<option value="${d}" ${d === item.pathDays ? 'selected' : ''}>${t}</option>`).join('')}
+                </select>
+              </label>` : ''}
+            <div id="path-status" class="path-status">${pathStatusHtml(o, item)}</div>
           </div>` : ''}
         <div class="actions">
           <button type="button" class="button primary" data-action="fly">Fly to</button>
@@ -727,6 +884,7 @@
           <dt>Size</dt><dd>${esc(size.text)}${size.note ? `<span class="note">${esc(size.note)}</span>` : ''}</dd>
           <dt>Orbit</dt><dd>${esc(orbit.text)}${orbit.note ? `<span class="note">${esc(orbit.note)}</span>` : ''}</dd>
           ${nearest ? `<dt>Nearest</dt><dd>${esc(nearest.text)} from ${planet}'s orbit<span class="note">${esc(nearest.note)}</span></dd>` : ''}
+          ${observedHtml(o)}
           <dt>3D model</dt><dd><span class="note" style="font-size:13px">None yet</span></dd>
         </dl>
         ${actions}
@@ -867,6 +1025,12 @@
       render();
     } else if (d.action === 'back') {
       backToResults();
+    } else if (d.action === 'jump') {
+      setTime(+d.jd);
+      pause();
+      if (state.detail) state.focus = state.detail.display;
+      render();
+      moveCamera();
     } else if (d.action === 'add') {
       add(state.detail);
     } else if (d.action === 'fly') {
@@ -887,16 +1051,18 @@
   });
 
   document.querySelector('.panel').addEventListener('change', (e) => {
-    if (e.target.dataset.action === 'from-earth') {
+    const act = e.target.dataset.action;
+    if (act === 'from-earth' || act === 'path-length') {
       const item = state.added.find((x) => x.obj.id === state.detail.id);
-      item.fromEarth = e.target.checked;
+      if (act === 'from-earth') item.fromEarth = e.target.checked;
+      else item.pathDays = +e.target.value;
       item.visible = true;
-      // Frame the path: focusing the object moves the camera to it, around Earth when the toggle is on.
+      // Frame the path: focusing the object moves the camera to it, around Earth when the switch is on.
       state.focus = item.obj.display;
       render();
       moveCamera();
-      const sw = document.querySelector('[data-action="from-earth"]');
-      if (sw) sw.focus();
+      const el = document.querySelector(`[data-action="${act}"]`);
+      if (el) el.focus();
     } else if (e.target.id === 'sort') {
       state.sort = e.target.value;
       state.results = sortRows(state.allResults);
@@ -914,13 +1080,34 @@
 
   $('speed').addEventListener('change', (e) => { state.speed = e.target.value; });
 
+  function toggleTimePanel(open) {
+    $('time-panel').hidden = !open;
+    $('time-button').setAttribute('aria-expanded', String(open));
+    if (open) $('time-play').focus();
+    else $('time-button').focus();
+  }
+  $('time-button').addEventListener('click', () => toggleTimePanel($('time-panel').hidden));
+  $('time-close').addEventListener('click', () => toggleTimePanel(false));
+  $('time-panel').addEventListener('keydown', (e) => { if (e.key === 'Escape') toggleTimePanel(false); });
+  $('time-play').addEventListener('click', () => (state.playing ? pause() : play()));
+  $('time-rate').addEventListener('change', (e) => { state.rate = +e.target.value; updateTimeUI(); });
+  $('time-date').addEventListener('change', (e) => {
+    if (!e.target.value) return;
+    const [y, m, d] = e.target.value.split('-').map(Number);
+    pause();
+    jumpTo(dateToJd(new Date(Date.UTC(y, m - 1, d, 12))));
+  });
+  $('time-today').addEventListener('click', () => { pause(); jumpTo(window.Sketch.NOW_JD); });
+
   $('proto-focus').addEventListener('change', (e) => setFocus(e.target.value));
 
   $('reset').addEventListener('click', () => {
     Object.assign(state, {
       phase: 'idle', query: '', scope: null, pickedScope: null, allResults: [], results: [], sort: null,
-      explain: false, detail: null, added: [], focus: 'Sun', token: state.token + 1
+      explain: false, detail: null, added: [], focus: 'Sun', token: state.token + 1,
+      time: window.Sketch.NOW_JD
     });
+    pause();
     clearRecent();
     $('search').value = '';
     $('toasts').innerHTML = '';
