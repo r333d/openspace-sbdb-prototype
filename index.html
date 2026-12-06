@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Small-Body Database panel: prototype for OpenSpace</title>
   <meta name="description" content="A clickable design prototype for a panel that adds asteroids and comets from the NASA/JPL Small-Body Database to OpenSpace.">
-  <link rel="stylesheet" href="style.css?v=10">
+  <link rel="stylesheet" href="style.css?v=12">
 </head>
 <body>
   <header class="proto-bar">
@@ -17,7 +17,10 @@
       <label class="proto-field">Focus
         <select id="proto-focus" title="Where the camera is, to try how sorting follows it">
           <option>Sun</option>
+          <option>Mercury</option>
+          <option>Venus</option>
           <option>Earth</option>
+          <option>Mars</option>
           <option>Jupiter</option>
         </select>
       </label>
@@ -58,9 +61,8 @@
                      aria-controls="suggest" aria-describedby="search-help">
               <button type="button" id="clear" class="input-clear" aria-label="Clear search" hidden>&times;</button>
               <div id="suggest-box" class="suggest" hidden>
-                <p id="suggest-head" class="suggest-head"></p>
-                <ul id="suggest" role="listbox" aria-labelledby="suggest-head"></ul>
-                <p class="suggest-note">An exact name or designation is found in any group.</p>
+                <div id="suggest" role="listbox" aria-label="Suggestions"></div>
+                <p id="suggest-note" class="suggest-note">An exact name or designation is found in any group.</p>
               </div>
             </div>
             <button type="submit" class="icon-button primary" aria-label="Search">
@@ -98,8 +100,9 @@
     </footer>
   </div>
 
-  <script src="data/fixtures.js?v=10"></script>
-  <script src="sketch.js?v=10"></script>
-  <script src="app.js?v=10"></script>
+  <script src="data/fixtures.js?v=12"></script>
+  <script src="moid.js?v=12"></script>
+  <script src="sketch.js?v=12"></script>
+  <script src="app.js?v=12"></script>
 </body>
 </html>

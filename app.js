@@ -56,12 +56,10 @@
     HYA: ['Interstellar object', 'passing through the Solar System']
   };
 
-  const SORTS = {
-    earth: "Closest to Earth's orbit",
-    jupiter: "Closest to Jupiter's orbit",
-    size: 'Largest first',
-    name: 'Name (A–Z)'
-  };
+  // Planets the camera can focus on in the prototype; each one can sort results by closeness to its orbit.
+  const FOCUS_PLANETS = window.Moid.PLANETS; // Mercury to Jupiter
+  const isPlanet = (k) => FOCUS_PLANETS.includes(k);
+  const sortLabel = (k) => (isPlanet(k) ? `Closest to ${k}'s orbit` : { size: 'Largest first', name: 'Name (A–Z)' }[k]);
 
   const CENTERS = ['Sun', 'Earth', 'Moon', 'Mars', 'Jupiter'];
 
@@ -85,9 +83,47 @@
     token: 0,
     started: 0,
     suggestOpen: false,
-    suggestIndex: 0,
+    suggestIndex: -1, // the highlighted item in the dropdown; -1 for none
+    recent: loadRecent(),
     view: null
   };
+
+  // ---------- Recent searches ----------
+  // Kept in the browser here; OpenSpace would keep them with the user's settings.
+  // Picking one reopens it from memory, without asking JPL again.
+
+  function loadRecent() {
+    try { return JSON.parse(localStorage.getItem('sbdb-recent')) || []; } catch (e) { return []; }
+  }
+
+  function remember(item) {
+    const key = (r) => (r.type === 'object' ? `o:${r.obj.id}` : `s:${r.query.toLowerCase()}|${r.scope}`);
+    state.recent = [item].concat(state.recent.filter((r) => key(r) !== key(item))).slice(0, 6);
+    try { localStorage.setItem('sbdb-recent', JSON.stringify(state.recent)); } catch (e) { /* private mode */ }
+  }
+
+  function clearRecent() {
+    state.recent = [];
+    try { localStorage.removeItem('sbdb-recent'); } catch (e) { /* private mode */ }
+  }
+
+  function openRecent(r) {
+    state.token++;
+    closeSuggest();
+    if (r.type === 'object') {
+      $('search').value = r.obj.display;
+      remember(r);
+      openDetail(r.obj, false);
+      return;
+    }
+    $('search').value = r.query;
+    const key = findSearch(norm(r.query));
+    const rows = key ? F.searches[key].filter(inGroup[r.scope]) : [];
+    Object.assign(state, { query: r.query, scope: r.scope, detail: null, allResults: rows, results: sortRows(rows), shown: 25 });
+    state.phase = rows.length ? 'results' : 'notfound';
+    remember(r);
+    render();
+  }
 
   // ---------- Helpers ----------
 
@@ -98,14 +134,16 @@
   const canAdd = (o) => o.per !== null && o.e < 1;
   const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const fmtCount = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace('.0', '')} million` : n.toLocaleString('en-US'));
-  const focusPlanet = () => (state.focus === 'Jupiter' ? 'jupiter' : 'earth');
+  // The planet whose orbit "closest" refers to: the focused planet, or Earth from the Sun or an object.
+  const focusPlanet = () => (isPlanet(state.focus) ? state.focus : 'Earth');
   // The sort menu offers closeness to the focused planet, plus Earth as a way back.
-  // Jupiter only appears when the camera is at Jupiter.
-  const sortOptions = () => (focusPlanet() === 'jupiter'
-    ? ['jupiter', 'earth', 'size', 'name']
-    : ['earth', 'size', 'name']);
+  const sortOptions = () => (focusPlanet() === 'Earth'
+    ? ['Earth', 'size', 'name']
+    : [focusPlanet(), 'Earth', 'size', 'name']);
   const currentSort = () => (sortOptions().includes(state.sort) ? state.sort : focusPlanet());
-  const defaultScope = () => state.pickedScope || (state.focus === 'Jupiter' ? 'trojan' : 'neo');
+  // With a size or name sort, distances still refer to the focused planet.
+  const nearPlanet = () => (isPlanet(currentSort()) ? currentSort() : focusPlanet());
+  const defaultScope = () => state.pickedScope || (focusPlanet() === 'Jupiter' ? 'trojan' : 'neo');
 
   function classLabel(o) {
     const c = CLASSES[o.cls];
@@ -177,42 +215,51 @@
     return { text: `Around the Sun every ${(days / 365.25).toFixed(1)} years` };
   }
 
-  // MOID: how close the object's orbit comes to a planet's orbit.
-  function nearestLine(o, planet = focusPlanet()) {
-    const au = planet === 'jupiter' ? o.moidJup : o.moid;
-    if (au === null || au === undefined) return null;
-    const km = au * 149.6e6;
-    const name = planet === 'jupiter' ? "Jupiter's" : "Earth's";
-    let text;
-    if (planet === 'earth' && km < 4e6) {
-      const moons = km / 384400;
-      text = `${(Math.round(km / 1000) * 1000).toLocaleString('en-US')} km`;
-      return { label: `Closest to ${name} orbit`, text, note: moons < 1 ? `Closer than the Moon (${moons.toFixed(1)} × its distance)` : `${moons.toFixed(1)} × the Moon's distance` };
+  // MOID: how close the object's orbit comes to a planet's orbit. JPL gives it for Earth and Jupiter;
+  // for the other planets the panel works it out from both orbits (moid.js), which is good to a few
+  // hundred thousand km, so those distances say "about".
+  const moidCache = new Map();
+  function closeness(o, planet) {
+    const jpl = planet === 'Earth' ? o.moid : planet === 'Jupiter' ? o.moidJup : null;
+    if (jpl !== null && jpl !== undefined) return { au: jpl, exact: true };
+    const key = `${o.id}|${planet}`;
+    if (!moidCache.has(key)) moidCache.set(key, window.Moid.moid(o, planet));
+    const au = moidCache.get(key);
+    return au === null ? null : { au, exact: false };
+  }
+
+  function nearestLine(o, planet = nearPlanet()) {
+    const c = closeness(o, planet);
+    if (!c) return null;
+    const km = c.au * 149.6e6;
+    const million = (x) => `${Math.round(x / 1e6).toLocaleString('en-US')} million km`;
+    if (!c.exact) {
+      const text = km < 1e6 ? 'Less than 1 million km' : `About ${million(km)}`;
+      return { text, short: text.toLowerCase(), note: 'Estimated from both orbits' };
     }
-    text = `${au < 1 ? au.toFixed(2) : au.toFixed(1)} AU`;
-    return { label: `Closest to ${name} orbit`, text, note: `${Math.round(km / 1e6).toLocaleString('en-US')} million km` };
+    if (planet === 'Earth' && km < 4e6) {
+      const moons = km / 384400;
+      const text = `${(Math.round(km / 1000) * 1000).toLocaleString('en-US')} km`;
+      return { text, short: text, note: moons < 1 ? `Closer than the Moon (${moons.toFixed(1)} × its distance)` : `${moons.toFixed(1)} × the Moon's distance` };
+    }
+    return { text: `${c.au < 1 ? c.au.toFixed(2) : c.au.toFixed(1)} AU`, short: million(km), note: million(km) };
   }
 
   // When the list is sorted by closeness, each row says how close, so the order explains itself.
   function rowNear(o) {
     const s = currentSort();
-    if (s !== 'earth' && s !== 'jupiter') return '';
+    if (!isPlanet(s)) return '';
     const n = nearestLine(o, s);
-    const planet = s === 'jupiter' ? "Jupiter's" : "Earth's";
-    if (!n) return `<span class="result-near">Distance to ${planet} orbit unknown</span>`;
+    if (!n) return `<span class="result-near">Distance to ${s}'s orbit unknown</span>`;
     // Rows use km only; the card adds AU and Moon distances.
-    const text = n.text.endsWith(' km') ? n.text : n.note;
-    return `<span class="result-near">Passes ${esc(text)} from ${planet} orbit</span>`;
+    return `<span class="result-near">Passes ${esc(n.short)} from ${s}'s orbit</span>`;
   }
 
   function sortRows(rows) {
     const s = currentSort();
-    const by = {
-      earth: (o) => o.moid ?? 99,
-      jupiter: (o) => o.moidJup ?? 99,
-      size: (o) => -(sizeKm(o) ?? -1),
-      name: null
-    }[s];
+    const by = isPlanet(s)
+      ? (o) => (closeness(o, s) || { au: 99 }).au
+      : { size: (o) => -(sizeKm(o) ?? -1), name: null }[s];
     const copy = rows.slice();
     if (by) copy.sort((a, b) => by(a) - by(b));
     else copy.sort((a, b) => a.display.localeCompare(b.display, 'en', { numeric: true }));
@@ -246,6 +293,7 @@
 
     const id = F.aliases[q];
     if (id) {
+      remember({ type: 'object', obj: F.lookups[id] });
       openDetail(F.lookups[id], false);
       announce(`Found ${F.lookups[id].display}.`);
       return;
@@ -275,6 +323,7 @@
     state.results = sortRows(rows);
     state.shown = 25;
     state.phase = 'results';
+    remember({ type: 'search', query: state.query, scope: group.id, count: rows.length });
     render();
     announce(`${rows.length} found.`);
   }
@@ -311,12 +360,30 @@
     if (btn) btn.focus();
   }
 
-  // ---------- Suggestions: where to search ----------
+  // ---------- Suggestions: recent searches, and where to search ----------
+
+  function recentText(r) {
+    return r.type === 'object' ? r.obj.display : r.query;
+  }
+
+  // Empty field: recent searches. While typing: matching recent ones, then the groups to search in.
+  function suggestItems() {
+    const q = norm($('search').value);
+    const recent = q
+      ? state.recent.filter((r) => recentText(r).toLowerCase().includes(q)).slice(0, 3)
+      : state.recent.slice(0, 5);
+    const items = recent.map((r) => ({ kind: 'recent', r }));
+    if (q) items.push(...GROUPS.map((g) => ({ kind: 'group', g })));
+    return items;
+  }
 
   function openSuggest() {
-    const q = $('search').value.trim();
-    if (!q) return closeSuggest();
-    if (!state.suggestOpen) state.suggestIndex = GROUPS.findIndex((g) => g.id === defaultScope());
+    const items = suggestItems();
+    if (!items.length) return closeSuggest();
+    // While typing, the default group is highlighted, so Enter searches. An empty field highlights nothing.
+    state.suggestIndex = $('search').value.trim()
+      ? items.findIndex((it) => it.kind === 'group' && it.g.id === defaultScope())
+      : -1;
     state.suggestOpen = true;
     renderSuggest();
   }
@@ -336,13 +403,53 @@
       input.removeAttribute('aria-activedescendant');
       return;
     }
-    $('suggest-head').textContent = `Search for “${q}” in:`;
-    $('suggest').innerHTML = GROUPS.map((g, i) => `
-        <li id="opt-${g.id}" role="option" aria-selected="${i === state.suggestIndex}" data-scope="${g.id}">
-          <span class="s-main"><b>${esc(g.label)}</b></span>
-          <span class="s-meta">${fmtCount(g.count)}</span>
-        </li>`).join('');
-    input.setAttribute('aria-activedescendant', `opt-${GROUPS[state.suggestIndex].id}`);
+    const items = suggestItems();
+    const option = (it, i) => {
+      const sel = i === state.suggestIndex;
+      if (it.kind === 'group') {
+        return `<div id="opt-${i}" role="option" class="s-item" aria-selected="${sel}" data-idx="${i}">
+            <span class="s-main"><b>${esc(it.g.label)}</b></span>
+            <span class="s-meta">${fmtCount(it.g.count)}</span>
+          </div>`;
+      }
+      const r = it.r;
+      const meta = r.type === 'object'
+        ? groupPhrase(r.obj)
+        : `${r.count} ${PHRASE[r.scope][r.count === 1 ? 1 : 0]}`;
+      const main = r.type === 'object' ? `<b>${esc(r.obj.display)}</b>` : `<b>“${esc(r.query)}”</b>`;
+      return `<div id="opt-${i}" role="option" class="s-item" aria-selected="${sel}" data-idx="${i}">
+          <span class="s-main">${main}</span>
+          <span class="s-meta">${esc(meta)}</span>
+        </div>`;
+    };
+    const recent = items.map((it, i) => [it, i]).filter(([it]) => it.kind === 'recent');
+    const groups = items.map((it, i) => [it, i]).filter(([it]) => it.kind === 'group');
+    let html = '';
+    if (recent.length) {
+      html += `<div role="group" aria-labelledby="sg-recent">
+          <div class="suggest-head" role="presentation"><span id="sg-recent">Recent searches</span>
+            ${q ? '' : '<button type="button" class="text-button s-clear" data-clear-recent tabindex="-1">Clear</button>'}</div>
+          ${recent.map(([it, i]) => option(it, i)).join('')}
+        </div>`;
+    }
+    if (groups.length) {
+      html += `<div role="group" aria-labelledby="sg-groups">
+          <div class="suggest-head" role="presentation" id="sg-groups">Search for “${esc(q)}” in:</div>
+          ${groups.map(([it, i]) => option(it, i)).join('')}
+        </div>`;
+    }
+    $('suggest').innerHTML = html;
+    $('suggest-note').hidden = !groups.length;
+    if (state.suggestIndex >= 0) input.setAttribute('aria-activedescendant', `opt-${state.suggestIndex}`);
+    else input.removeAttribute('aria-activedescendant');
+  }
+
+  function pickSuggestion(i) {
+    const it = suggestItems()[i];
+    if (!it) return;
+    if (it.kind === 'recent') return openRecent(it.r);
+    if (it.g.id !== defaultScope()) state.pickedScope = it.g.id;
+    runSearch($('search').value, it.g.id);
   }
 
   // ---------- Focus and the camera ----------
@@ -439,7 +546,7 @@
 
   function syncFocusControl() {
     const sel = $('proto-focus');
-    const base = ['Sun', 'Earth', 'Jupiter'];
+    const base = ['Sun'].concat(FOCUS_PLANETS);
     const names = base.includes(state.focus) ? base : base.concat(state.focus);
     if ([...sel.options].map((o) => o.value).join() !== names.join()) {
       sel.innerHTML = names.map((n) => `<option ${base.includes(n) ? '' : 'disabled'}>${esc(n)}</option>`).join('');
@@ -518,8 +625,7 @@
   }
 
   function explainHtml() {
-    const near = ['earth', 'jupiter'].includes(currentSort()) ? currentSort() : focusPlanet();
-    const planet = near === 'jupiter' ? "Jupiter's" : "Earth's";
+    const planet = `${nearPlanet()}'s`;
     return `
       <div class="explain" id="explain">
         <dl>
@@ -528,7 +634,7 @@
           <dt>Jupiter trojan</dt><dd>Shares Jupiter's orbit, ahead of or behind it.</dd>
           <dt>Comet</dt><dd>Icy; grows a tail near the Sun.</dd>
           <dt>“about 4 km”</dt><dd>Estimated from how bright it is. Measured sizes say “across”.</dd>
-          <dt>Passes … from ${planet} orbit</dt><dd>How close the object's path comes to ${planet} path. Sorting follows where the camera is; change it with Sort.</dd>
+          <dt>Passes … from ${planet} orbit</dt><dd>How close the object's path comes to ${planet} path. Sorting follows where the camera is; change it with Sort.${['Earth', 'Jupiter'].includes(nearPlanet()) ? '' : ' JPL gives this for Earth and Jupiter only, so here it is estimated from both orbits.'}</dd>
         </dl>
       </div>`;
   }
@@ -546,7 +652,7 @@
       <div class="results-tools">
         <label class="sort">Sort
           <select id="sort">
-            ${sortOptions().map((k) => [k, SORTS[k]]).map(([k, v]) => `<option value="${k}" ${k === currentSort() ? 'selected' : ''}>${esc(v)}</option>`).join('')}
+            ${sortOptions().map((k) => `<option value="${k}" ${k === currentSort() ? 'selected' : ''}>${esc(sortLabel(k))}</option>`).join('')}
           </select>
         </label>
         <button type="button" class="text-button" data-action="explain" aria-expanded="${state.explain}" aria-controls="explain" style="font-size:12px">What do these mean?</button>
@@ -571,8 +677,8 @@
     const size = sizeLong(o);
     const orbit = orbitLine(o);
     // Follow the sort the user picked; with a size or name sort, follow the focus.
-    const nearPlanet = ['earth', 'jupiter'].includes(currentSort()) ? currentSort() : focusPlanet();
-    const nearest = nearestLine(o, nearPlanet);
+    const planet = nearPlanet();
+    const nearest = nearestLine(o, planet);
     const added = isAdded(o);
     const item = state.added.find((x) => x.obj.id === o.id);
     const sub = o.fullName !== o.display && o.fullName !== `(${o.display})` ? o.fullName : '';
@@ -612,7 +718,7 @@
           <dt>Type</dt><dd>${esc(typeLine(o))}</dd>
           <dt>Size</dt><dd>${esc(size.text)}${size.note ? `<span class="note">${esc(size.note)}</span>` : ''}</dd>
           <dt>Orbit</dt><dd>${esc(orbit.text)}${orbit.note ? `<span class="note">${esc(orbit.note)}</span>` : ''}</dd>
-          ${nearest ? `<dt>Nearest</dt><dd>${esc(nearest.text)} from ${nearPlanet === 'jupiter' ? "Jupiter's" : "Earth's"} orbit<span class="note">${esc(nearest.note)}</span></dd>` : ''}
+          ${nearest ? `<dt>Nearest</dt><dd>${esc(nearest.text)} from ${planet}'s orbit<span class="note">${esc(nearest.note)}</span></dd>` : ''}
           <dt>3D model</dt><dd><span class="note" style="font-size:13px">None yet</span></dd>
         </dl>
         ${actions}
@@ -678,9 +784,8 @@
 
   $('search-form').addEventListener('submit', (e) => {
     e.preventDefault();
-    const scope = state.suggestOpen ? GROUPS[state.suggestIndex].id : null;
-    if (scope && scope !== defaultScope()) state.pickedScope = scope;
-    runSearch($('search').value, scope);
+    if (state.suggestOpen && state.suggestIndex >= 0) return pickSuggestion(state.suggestIndex);
+    runSearch($('search').value);
   });
 
   $('search').addEventListener('input', () => {
@@ -696,8 +801,9 @@
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       if (!state.suggestOpen) return openSuggest();
-      const n = GROUPS.length;
-      state.suggestIndex = (state.suggestIndex + (e.key === 'ArrowDown' ? 1 : n - 1)) % n;
+      const n = suggestItems().length;
+      if (state.suggestIndex < 0) state.suggestIndex = e.key === 'ArrowDown' ? 0 : n - 1;
+      else state.suggestIndex = (state.suggestIndex + (e.key === 'ArrowDown' ? 1 : n - 1)) % n;
       renderSuggest();
     } else if (e.key === 'Enter') {
       // Handle Enter here rather than relying on the form's implicit submit.
@@ -714,11 +820,13 @@
   });
 
   $('suggest').addEventListener('mousedown', (e) => {
-    const li = e.target.closest('[data-scope]');
-    if (!li) return;
-    e.preventDefault();
-    if (li.dataset.scope !== defaultScope()) state.pickedScope = li.dataset.scope;
-    runSearch($('search').value, li.dataset.scope);
+    e.preventDefault(); // keep focus in the field
+    if (e.target.closest('[data-clear-recent]')) {
+      clearRecent();
+      return closeSuggest();
+    }
+    const item = e.target.closest('[data-idx]');
+    if (item) pickSuggestion(+item.dataset.idx);
   });
 
   $('clear').addEventListener('click', () => {
@@ -736,7 +844,9 @@
       runSearch(d.try);
     } else if (d.result) {
       state.lastResultId = d.result;
-      openDetail(state.results.find((o) => o.id === d.result), true);
+      const o = state.results.find((x) => x.id === d.result);
+      remember({ type: 'object', obj: o });
+      openDetail(o, true);
     } else if (d.action === 'more') {
       state.shown += 25;
       render();
@@ -797,6 +907,7 @@
       phase: 'idle', query: '', scope: null, pickedScope: null, allResults: [], results: [], sort: null,
       explain: false, detail: null, added: [], focus: 'Sun', token: state.token + 1
     });
+    clearRecent();
     $('search').value = '';
     $('toasts').innerHTML = '';
     render();

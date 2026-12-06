@@ -17,15 +17,17 @@ It's a design sketch, not OpenSpace: the 3D view is a flat drawing seen from abo
 | `'Oumuamua` | An object that can't be added: it has no orbit around the Sun. |
 | `xyz123` | No match. |
 
-"Focus" at the top stands for where the camera is in OpenSpace. Set it to Jupiter and searches start in Jupiter trojans, sorted by closeness to Jupiter's orbit. "Search speed" switches between JPL's real delays and fast ones.
+"Focus" at the top stands for where the camera is in OpenSpace. Set it to Venus or Mars and results sort by closeness to that planet's orbit; at Jupiter, searches also start in Jupiter trojans. Click the empty search field to see your recent searches. "Search speed" switches between JPL's real delays and fast ones.
 
 ## Design decisions
 
 - **Search on Enter, like the GeoLocation panel.** JPL's name searches are too slow to search while typing.
 - **Exact lookup first, then a broader search.** An exact designation or name answers in half a second, in any group. Only when that fails does the panel search names containing the text, and it says so while it waits.
+- **Recent searches.** Clicking the empty field lists the last five searches and objects; while typing, matching ones come first. Picking one reopens it from memory, with no call to JPL. The prototype keeps them in the browser; OpenSpace would keep them with the user's settings.
 - **Search within a group.** A name search across all 1.4 million objects took about 12 s when measured on 6 Dec 2026. Limited to near-Earth objects (43,492), comets (4,092) or Jupiter trojans (16,796), the same search took under 1 s. While typing, a list offers "Search for “QQ8” in:" with each group's size; Enter uses the highlighted one. Results that don't find the object offer "Search everything".
 - **A loading state that tells the truth.** What's happening, how long it can take, elapsed seconds, and Cancel. (GeoLocation shows "No results found" while it waits, which would look like a failure for JPL's longer searches.)
-- **Sort by the focus.** The default group and sort follow the camera: near Earth (or the Sun), near-Earth objects sorted by how close their orbits come to Earth's; at Jupiter, Jupiter trojans by closeness to Jupiter's orbit. The Sort menu offers closeness to the focused planet, size and name; away from Earth it also offers Earth's orbit, as a way back. JPL gives this closeness (the MOID) only for Earth's and Jupiter's orbits, and the database holds only our Solar System, so the sort can't follow other planets or stars.
+- **Sort by the focus.** The default group and sort follow the camera: near Earth (or the Sun), near-Earth objects sorted by how close their orbits come to Earth's; at Jupiter, Jupiter trojans by closeness to Jupiter's orbit. At Mercury, Venus or Mars, results sort by closeness to that planet's orbit. The Sort menu offers closeness to the focused planet, size and name; away from Earth it also offers Earth's orbit, as a way back.
+- **Closeness worked out for any planet.** JPL gives this closeness (the MOID) only for Earth's and Jupiter's orbits, so `moid.js` works it out from both orbits. Checked against JPL's values on 642 objects (`node tools/check-moid.js`), it agrees within JPL's rounding for 630 for Earth and 608 for Jupiter. Very close passes can be off by a few hundred thousand km, because it uses each planet's average orbit, so those distances say "about". OpenSpace knows the planets' exact positions and could do better. The database only covers our Solar System, so there's nothing to sort by near another star.
 - **Rows that explain themselves.** Each row says the group and size in words ("Near-Earth asteroid · about 2 m"). When sorted by closeness, it adds the distance in km ("Passes 562,000 km from Earth's orbit"), so the order makes sense. "What do these mean?" explains each term.
 - **Names people recognise.** "Bennu", "1998 QQ8", "1P/Halley", never internal identifiers. The full designation stays one line below.
 - **A card before adding**, as Alexander suggested: name, type in plain words, size, orbit. Sizes estimated from brightness say so ("About 1.4–3.2 m, estimated from how bright it is"), because most small objects have no measured size. A "3D model" row leaves room for models from DAMIT later (OpenSpace#4296).
@@ -41,7 +43,8 @@ It's a design sketch, not OpenSpace: the 3D view is a flat drawing seen from abo
 2. Should "Fly to" be available before adding, as in GeoLocation?
 3. For objects close to Earth, like 2026 QQ8: a trail drawn around Earth from Keplerian elements may still mislead, because a minimoon's path around Earth is far from an ellipse. Is a path from JPL Horizons in scope later?
 4. Where should added objects appear in the Scene panel? Today they go to "Solar System › SBDB"; "Small Bodies" may read better.
-5. Which groups belong in the list? Main-belt asteroids (over a million) would be as slow as everything; Centaurs or trans-Neptunian objects may suit a focus on the outer planets.
+5. Should "near Venus" mean the orbits (stable, what's shown here) or where objects are right now at the simulation time (changes as time runs)?
+6. Which groups belong in the list? Main-belt asteroids (over a million) would be as slow as everything; Centaurs or trans-Neptunian objects may suit a focus on the outer planets.
 
 ## Running it locally
 
