@@ -106,6 +106,7 @@
     time: window.Sketch.NOW_JD, // the simulation date (Julian date)
     playing: false,
     rate: 30.44, // days per second
+    cardStyle: 'summary', // table | grouped | summary: the card layouts to compare
     suggestOpen: false,
     suggestIndex: -1, // the highlighted item in the dropdown; -1 for none
     recent: loadRecent(),
@@ -778,15 +779,20 @@
   }
 
   // When telescopes saw the object. Outside those dates its path is estimated, drawn dotted.
-  function observedHtml(o) {
-    if (o.firstObs == null || o.lastObs == null) return '';
+  function observedParts(o) {
+    if (o.firstObs == null || o.lastObs == null) return null;
     const days = Math.round(o.lastObs - o.firstObs);
     const [a, b] = [jdToDate(o.firstObs), jdToDate(o.lastObs)];
     const text = days < 730
       ? `${fmtDay(o.firstObs).replace(/ \d{4}$/, a.getUTCFullYear() === b.getUTCFullYear() ? '' : ` ${a.getUTCFullYear()}`)} – ${fmtDay(o.lastObs)}`
       : `${a.getUTCFullYear()} – ${b.getUTCFullYear()}`;
     const note = days < 730 ? `${days} days. Before and after, its path is estimated.` : 'Outside these years, its path is estimated.';
-    return `<dt>Observed</dt><dd>${esc(text)}<span class="note">${esc(note)}</span></dd>`;
+    return { text, note, days };
+  }
+
+  function observedHtml(o) {
+    const p = observedParts(o);
+    return p ? `<dt>Observed</dt><dd>${esc(p.text)}<span class="note">${esc(p.note)}</span></dd>` : '';
   }
 
   // Close passes: JPL's close approaches to Earth within 0.05 AU (7.5 million km). JPL works these
@@ -834,6 +840,8 @@
     return html;
   }
 
+  // The card comes in three layouts, switchable from the prototype bar, to compare hierarchy:
+  // table (the first version), grouped (facts under headings), summary (key numbers first).
   function detailHtml(o) {
     const size = sizeLong(o);
     const orbit = orbitLine(o);
@@ -844,40 +852,105 @@
     const item = state.added.find((x) => x.obj.id === o.id);
     const sub = o.fullName !== o.display && o.fullName !== `(${o.display})` ? o.fullName : '';
     const jpl = `https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html#/?sstr=${encodeURIComponent(o.id)}`;
-    let actions;
+    const style = state.cardStyle;
+
+    const pathSection = added && passesNearEarth(o) ? `
+      <div class="toggle-field">
+        ${style === 'summary' ? '<h4 class="card-section">In the view</h4>' : ''}
+        <label class="switch">
+          <input type="checkbox" role="switch" data-action="from-earth" ${item.fromEarth ? 'checked' : ''} aria-describedby="path-status">
+          <span class="switch-track" aria-hidden="true"></span>
+          <span>Show its path as seen from Earth</span>
+        </label>
+        ${item.fromEarth ? `
+          <label class="path-length">Path length
+            <select data-action="path-length">
+              ${[[30, '1 month'], [365, '1 year'], [1826, '5 years']].map(([d, t]) => `<option value="${d}" ${d === item.pathDays ? 'selected' : ''}>${t}</option>`).join('')}
+            </select>
+          </label>` : ''}
+        <div id="path-status" class="path-status">${pathStatusHtml(o, item)}</div>
+      </div>` : '';
+
+    let buttons;
     if (!canAdd(o)) {
-      actions = `
+      buttons = `
         <p class="blocked">Can't be added yet: ${esc(o.display)} is passing through the Solar System and never comes back, so there's no orbit around the Sun to draw.</p>
         <button type="button" class="button block" disabled>Add to scene</button>`;
     } else if (added) {
-      actions = `
-        ${passesNearEarth(o) ? `
-          <div class="toggle-field">
-            <label class="switch">
-              <input type="checkbox" role="switch" data-action="from-earth" ${item.fromEarth ? 'checked' : ''} aria-describedby="path-status">
-              <span class="switch-track" aria-hidden="true"></span>
-              <span>Show its path as seen from Earth</span>
-            </label>
-            ${item.fromEarth ? `
-              <label class="path-length">Path length
-                <select data-action="path-length">
-                  ${[[30, '1 month'], [365, '1 year'], [1826, '5 years']].map(([d, t]) => `<option value="${d}" ${d === item.pathDays ? 'selected' : ''}>${t}</option>`).join('')}
-                </select>
-              </label>` : ''}
-            <div id="path-status" class="path-status">${pathStatusHtml(o, item)}</div>
-          </div>` : ''}
+      buttons = `
         <div class="actions">
           <button type="button" class="button primary" data-action="fly">Fly to</button>
           <button type="button" class="button" data-action="remove">Remove</button>
         </div>`;
     } else {
-      actions = `
-        <button type="button" class="button primary block" data-action="add">Add to scene</button>`;
+      buttons = '<button type="button" class="button primary block" data-action="add">Add to scene</button>';
     }
-    return `
-      ${state.fromResults ? `<button type="button" class="text-button back" data-action="back">← ${state.results.length} results for “${esc(state.query)}”</button>` : ''}
+    const link = `<a class="jpl-link" href="${jpl}" target="_blank" rel="noopener">More in the JPL database<span class="visually-hidden"> (opens in a new tab)</span> ↗</a>`;
+    const back = state.fromResults ? `<button type="button" class="text-button back" data-action="back">← ${state.results.length} results for “${esc(state.query)}”</button>` : '';
+    const title = `<h3 class="card-title" tabindex="-1">${esc(o.display)}</h3>`;
+
+    if (style === 'grouped') {
+      const obs = observedParts(o);
+      const row = (label, value, note) => `<dt>${esc(label)}</dt><dd><strong>${esc(value)}</strong>${note ? `<span class="note">${esc(note)}</span>` : ''}</dd>`;
+      return `${back}
+        <article class="card card-grouped">
+          ${title}
+          ${sub ? `<p class="card-sub">${esc(sub)}</p>` : ''}
+          <p class="card-type">${esc(typeLine(o))}</p>
+          <h4 class="card-section">Size</h4>
+          <dl class="facts">${row('Across', size.text.replace(/ across$/, ''), size.note)}</dl>
+          <h4 class="card-section">Its path</h4>
+          <dl class="facts">
+            ${row('Around the Sun', orbit.text.replace(/^Around the Sun /, ''), orbit.note)}
+            ${nearest ? row(`Closest to ${planet}'s orbit`, nearest.text, nearest.note) : ''}
+          </dl>
+          <h4 class="card-section">About the data</h4>
+          <dl class="facts facts-quiet">
+            ${obs ? `<dt>Observed</dt><dd>${esc(obs.text)}<span class="note">${esc(obs.note)}</span></dd>` : ''}
+            <dt>3D model</dt><dd>None yet</dd>
+          </dl>
+          ${pathSection}
+          ${buttons}
+          ${link}
+        </article>`;
+    }
+
+    if (style === 'summary') {
+      const obs = observedParts(o);
+      // A number stays on one line with its unit ("2.5 million km").
+      const keep = (v) => esc(v).replace(/ (?=\S+$)/, '&nbsp;').replace(/ million/, '&nbsp;million');
+      const stat = (value, label) => `<div class="stat"><span class="stat-value">${keep(value)}</span><span class="stat-label">${esc(label)}</span></div>`;
+      const sizeStat = o.D
+        ? stat(fmtLength(o.D), 'across')
+        : size.text === 'Unknown' ? stat('Unknown', 'size') : stat(size.text.replace(/^About /, ''), 'across, estimated');
+      const orbitStat = canAdd(o)
+        ? stat(o.per < 730 ? `${Math.round(o.per)} days` : `${(o.per / 365.25).toFixed(1)} years`, 'around the Sun')
+        : stat('No orbit', 'passes through once');
+      const c = nearest ? closeness(o, planet) : null;
+      const nearStat = c ? stat(c.exact ? fmtDist(c.au) : nearest.text, `closest to ${planet}'s orbit`) : '';
+      // The small print: where the numbers come from and how sure they are.
+      const fine = [
+        obs ? `Observed ${obs.text}${obs.days < 730 ? ` (${obs.days} days)` : ''}; before and after, its path is estimated.` : '',
+        size.note === 'Estimated from how bright it is' ? 'Size estimated from how bright it is.' : '',
+        nearest && nearest.note === 'Estimated from both orbits' ? `Closeness to ${planet}'s orbit estimated from both orbits.` : '',
+        'No 3D model yet.'
+      ].filter(Boolean).join(' ');
+      return `${back}
+        <article class="card card-summary">
+          ${title}
+          <p class="card-type">${esc(typeLine(o))}</p>
+          ${sub ? `<p class="card-sub">${esc(sub)}</p>` : ''}
+          <div class="stats">${sizeStat}${orbitStat}${nearStat}</div>
+          ${buttons}
+          ${pathSection}
+          <p class="card-fine">${esc(fine)} ${link}</p>
+        </article>`;
+    }
+
+    // The first version: one table.
+    return `${back}
       <article class="card">
-        <h3 class="card-title" tabindex="-1">${esc(o.display)}</h3>
+        ${title}
         ${sub ? `<p class="card-sub">${esc(sub)}</p>` : ''}
         <dl class="facts">
           <dt>Type</dt><dd>${esc(typeLine(o))}</dd>
@@ -887,8 +960,9 @@
           ${observedHtml(o)}
           <dt>3D model</dt><dd><span class="note" style="font-size:13px">None yet</span></dd>
         </dl>
-        ${actions}
-        <a class="jpl-link" href="${jpl}" target="_blank" rel="noopener">More in the JPL database<span class="visually-hidden"> (opens in a new tab)</span> ↗</a>
+        ${pathSection}
+        ${buttons}
+        ${link}
       </article>`;
   }
 
@@ -1100,6 +1174,8 @@
   $('time-today').addEventListener('click', () => { pause(); jumpTo(window.Sketch.NOW_JD); });
 
   $('proto-focus').addEventListener('change', (e) => setFocus(e.target.value));
+
+  $('proto-card').addEventListener('change', (e) => { state.cardStyle = e.target.value; render(); });
 
   $('reset').addEventListener('click', () => {
     Object.assign(state, {

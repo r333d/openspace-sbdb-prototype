@@ -19,6 +19,8 @@ It's a design sketch, not OpenSpace: the 3D view is a flat drawing seen from abo
 
 "Focus" at the top stands for where the camera is in OpenSpace. Set it to Venus or Mars and results sort by closeness to that planet's orbit; at Jupiter, searches also start in Jupiter trojans. Click the empty search field to see your recent searches. "Search speed" switches between JPL's real delays and fast ones.
 
+"Card" compares three layouts for the object card: Summary first (key numbers, then actions, then the small print), Grouped (facts under headings), and the first version's table.
+
 Click the date in the toolbar to open a Time panel like OpenSpace's: play forwards or backwards, or go to a date. Add 2026 QQ8, turn on "Show its path as seen from Earth", then "Go to its next close pass".
 
 ## Design decisions
