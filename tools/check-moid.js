@@ -1,8 +1,8 @@
-// Compare moid.js with JPL's own MOID values for Earth and Jupiter, on every saved object.
+// Compare orbits.js's moid() with JPL's own MOID values for Earth and Jupiter, on every saved object.
 // Run from the repository root: node tools/check-moid.js
 const fs = require('fs');
 const path = require('path');
-const { moid } = require('../moid.js');
+const { moid } = require('../orbits.js');
 
 const src = fs.readFileSync(path.join(__dirname, '..', 'data', 'fixtures.js'), 'utf8');
 const F = JSON.parse(src.slice(src.indexOf('{'), src.lastIndexOf('}') + 1));

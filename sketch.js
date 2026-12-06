@@ -6,7 +6,10 @@
   const J2000 = 2451545.0;
   const TRAIL = '51, 204, 115'; // OpenSpace's default small-body trail colour (0.2, 0.8, 0.45)
 
-  // Mean longitude at J2000 (deg), orbital radius (AU) and period (days): circles are enough here.
+  const O = window.Orbits;
+  // Mercury to Jupiter use real orbits (orbits.js), so a path seen from Earth lines up with Earth.
+  // The outer planets only set the scale, so circles are enough: mean longitude at J2000 (deg),
+  // orbital radius (AU) and period (days).
   const PLANETS = [
     { name: 'Mercury', r: 0.387, L0: 252.25, P: 87.969, color: '#9a9a9a' },
     { name: 'Venus', r: 0.723, L0: 181.98, P: 224.701, color: '#d9c38c' },
@@ -18,34 +21,38 @@
     { name: 'Neptune', r: 30.07, L0: 304.88, P: 60182, color: '#748ffc' }
   ];
 
+  const real = (p) => O.PLANETS.includes(p.name);
+
+  // Seen from above: positions are projected onto the ecliptic plane.
   function planetXY(p) {
+    if (real(p)) return O.planetPosition(p.name, NOW_JD).slice(0, 2);
     const L = (p.L0 + (360 / p.P) * (NOW_JD - J2000)) * DEG;
     return [p.r * Math.cos(L), p.r * Math.sin(L)];
   }
 
-  function solveKepler(M, e) {
-    let E = e < 0.8 ? M : Math.PI;
-    for (let k = 0; k < 30; k++) {
-      const d = (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E));
-      E -= d;
-      if (Math.abs(d) < 1e-10) break;
+  const objectXY = (o, jd = NOW_JD) => O.position(o, jd).slice(0, 2);
+  const earthXY = () => planetXY(PLANETS[2]);
+
+  // An object's path seen from Earth over the past year, Earth at the origin.
+  const FROM_EARTH_DAYS = 365;
+  const pathCache = new WeakMap();
+  function pathFromEarth(o) {
+    if (!pathCache.has(o)) pathCache.set(o, O.relativePath(o, 'Earth', NOW_JD - FROM_EARTH_DAYS, NOW_JD, 365));
+    return pathCache.get(o);
+  }
+
+  // A trail that fades behind the object, like OpenSpace's trails. pts run oldest to newest.
+  function drawTrail(ctx, pts, focused, floor = 0.08) {
+    const n = pts.length - 1;
+    for (let k = 1; k <= n; k++) {
+      const age = 1 - k / n; // 0 for the newest segment
+      ctx.strokeStyle = `rgba(${TRAIL},${(0.95 - floor) * (1 - age) + floor})`;
+      ctx.lineWidth = focused ? 2.5 : 1.8;
+      ctx.beginPath();
+      ctx.moveTo(pts[k - 1][0], pts[k - 1][1]);
+      ctx.lineTo(pts[k][0], pts[k][1]);
+      ctx.stroke();
     }
-    return E;
-  }
-
-  // Position in the ecliptic plane (AU) for eccentric anomaly E. Inclination is ignored:
-  // this is a view from above, not a model.
-  function ellipseXY(o, E) {
-    const x = o.a * (Math.cos(E) - o.e);
-    const y = o.a * Math.sqrt(1 - o.e * o.e) * Math.sin(E);
-    const t = (o.om + o.w) * DEG;
-    return [x * Math.cos(t) - y * Math.sin(t), x * Math.sin(t) + y * Math.cos(t)];
-  }
-
-  function currentE(o) {
-    const n = 360 / o.per;
-    let M = ((o.ma + n * (NOW_JD - o.epoch)) % 360 + 360) % 360;
-    return solveKepler(M * DEG, o.e);
   }
 
   // Deterministic star field.
@@ -90,7 +97,12 @@
       ctx.strokeStyle = 'rgba(255,255,255,0.12)';
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.arc(sunPx[0], sunPx[1], p.r * scale, 0, 2 * Math.PI);
+      if (real(p)) {
+        O.planetOrbit(p.name).forEach((q, k) => { const [qx, qy] = toPx(q); k ? ctx.lineTo(qx, qy) : ctx.moveTo(qx, qy); });
+        ctx.closePath();
+      } else {
+        ctx.arc(sunPx[0], sunPx[1], p.r * scale, 0, 2 * Math.PI);
+      }
       ctx.stroke();
       const [px, py] = toPx(planetXY(p));
       planetPx[p.name] = [px, py];
@@ -104,7 +116,6 @@
         ctx.fillText(p.name, px + 7, py + 4);
       }
     }
-    planetPx.Moon = planetPx.Earth;
 
     // The Sun.
     const [scx, scy] = sunPx;
@@ -120,37 +131,26 @@
     for (const x of shown) {
       const o = x.obj;
       const focused = state.focus === x.obj.display;
-      let pos;
-      if (x.center === 'Sun') {
-        const E0 = currentE(o);
-        // Trail that fades behind the object, like OpenSpace's trails.
-        const steps = 240;
-        let prev = toPx(ellipseXY(o, E0));
-        for (let k = 1; k <= steps; k++) {
-          const E = E0 - (k / steps) * 2 * Math.PI;
-          const cur = toPx(ellipseXY(o, E));
-          const alpha = 0.95 * (1 - k / steps) + 0.08;
-          ctx.strokeStyle = `rgba(${TRAIL},${alpha})`;
-          ctx.lineWidth = focused ? 2.5 : 1.8;
-          ctx.beginPath();
-          ctx.moveTo(prev[0], prev[1]);
-          ctx.lineTo(cur[0], cur[1]);
-          ctx.stroke();
-          prev = cur;
-        }
-        pos = toPx(ellipseXY(o, E0));
+      let pts;
+      if (x.fromEarth) {
+        // Seen from Earth: the past year of its path, drawn around wherever Earth is now.
+        const [ex, ey] = earthXY();
+        pts = pathFromEarth(o).map((q) => toPx([ex + q[0], ey + q[1]]));
       } else {
-        // Around a planet: the panel would pass the body to OpenSpace; the sketch only marks it.
-        const [px, py] = planetPx[x.center] || sunPx;
-        const r = 16;
-        ctx.setLineDash([3, 3]);
-        ctx.strokeStyle = `rgba(${TRAIL},0.9)`;
-        ctx.lineWidth = 1.6;
+        // Around the Sun: one full orbit behind it.
+        const steps = 240;
+        pts = Array.from({ length: steps + 1 }, (_, k) => toPx(objectXY(o, NOW_JD - o.per * (1 - k / steps))));
+      }
+      // The path seen from Earth fades less, so its whole loop reads, and says where it starts.
+      drawTrail(ctx, pts, focused, x.fromEarth ? 0.3 : 0.08);
+      const pos = pts[pts.length - 1];
+      if (x.fromEarth) {
+        ctx.fillStyle = 'rgba(255,255,255,0.5)';
+        ctx.font = '11px ' + getComputedStyle(document.body).fontFamily;
         ctx.beginPath();
-        ctx.arc(px, py, r, 0, 2 * Math.PI);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        pos = [px + r * Math.cos(-0.8), py + r * Math.sin(-0.8)];
+        ctx.arc(pts[0][0], pts[0][1], 2, 0, 2 * Math.PI);
+        ctx.fill();
+        ctx.fillText('A year ago', pts[0][0] + 6, pts[0][1] + 4);
       }
 
       // Marker and label: what OpenSpace's Position node lacks today.
@@ -167,7 +167,7 @@
       }
       ctx.fillStyle = focused ? '#ffffff' : 'rgba(255,255,255,0.85)';
       ctx.font = (focused ? '600 ' : '') + '13px ' + getComputedStyle(document.body).fontFamily;
-      const label = x.center === 'Sun' ? o.display : `${o.display} (around ${x.center})`;
+      const label = o.display;
       const lw = ctx.measureText(label).width;
       const lx = pos[0] + 10 + lw > w - 8 ? pos[0] - 10 - lw : pos[0] + 10;
       ctx.fillText(label, lx, pos[1] - 8);
@@ -185,7 +185,7 @@
   function overviewExtent(state) {
     let extent = 1.75;
     for (const x of state.added) {
-      if (x.visible && x.center === 'Sun' && x.obj.per) extent = Math.max(extent, Math.min(x.obj.a * (1 + x.obj.e) * 1.08, 36));
+      if (x.visible && !x.fromEarth && x.obj.per) extent = Math.max(extent, Math.min(x.obj.a * (1 + x.obj.e) * 1.08, 36));
     }
     return extent;
   }
@@ -201,14 +201,15 @@
     }
     const item = state.added.find((a) => a.obj.display === f);
     if (!item) return { x: 0, y: 0, extent: overviewExtent(state) };
-    if (item.center !== 'Sun') {
-      const host = PLANETS.find((p) => p.name === (item.center === 'Moon' ? 'Earth' : item.center));
-      const [x, y] = planetXY(host);
-      return { x, y, extent: 0.08 };
+    if (item.fromEarth) {
+      // Centre on Earth and fit the whole path.
+      const [x, y] = earthXY();
+      const reach = Math.max(...pathFromEarth(item.obj).map((q) => Math.hypot(q[0], q[1])));
+      return { x, y, extent: Math.max(0.02, reach * 1.15) };
     }
-    const [x, y] = ellipseXY(item.obj, currentE(item.obj));
+    const [x, y] = objectXY(item.obj);
     return { x, y, extent: 0.3 };
   }
 
-  window.Sketch = { draw, target };
+  window.Sketch = { draw, target, NOW_JD };
 })();

@@ -57,11 +57,22 @@
   };
 
   // Planets the camera can focus on in the prototype; each one can sort results by closeness to its orbit.
-  const FOCUS_PLANETS = window.Moid.PLANETS; // Mercury to Jupiter
+  const FOCUS_PLANETS = window.Orbits.PLANETS; // Mercury to Jupiter
   const isPlanet = (k) => FOCUS_PLANETS.includes(k);
   const sortLabel = (k) => (isPlanet(k) ? `Closest to ${k}'s orbit` : { size: 'Largest first', name: 'Name (A–Z)' }[k]);
 
-  const CENTERS = ['Sun', 'Earth', 'Moon', 'Mars', 'Jupiter'];
+  // Objects that came within 0.1 AU (15 million km) of Earth in the past year get a toggle to show
+  // their path as seen from Earth, which is where their movement makes sense (2026 QQ8 circles us).
+  const nearEarthCache = new Map();
+  function nearEarthLately(o) {
+    if (!canAdd(o)) return false;
+    if (!nearEarthCache.has(o.id)) {
+      const now = window.Sketch.NOW_JD;
+      const path = window.Orbits.relativePath(o, 'Earth', now - 365, now, 120);
+      nearEarthCache.set(o.id, Math.min(...path.map((p) => Math.hypot(p[0], p[1], p[2]))) < 0.1);
+    }
+    return nearEarthCache.get(o.id);
+  }
 
   const state = {
     phase: 'idle', // idle | lookup | searching | results | detail | notfound | unknown
@@ -76,7 +87,6 @@
     detail: null,
     fromResults: false,
     lastResultId: null,
-    center: 'Sun',
     added: [],
     focus: 'Sun',
     speed: 'real',
@@ -223,7 +233,7 @@
     const jpl = planet === 'Earth' ? o.moid : planet === 'Jupiter' ? o.moidJup : null;
     if (jpl !== null && jpl !== undefined) return { au: jpl, exact: true };
     const key = `${o.id}|${planet}`;
-    if (!moidCache.has(key)) moidCache.set(key, window.Moid.moid(o, planet));
+    if (!moidCache.has(key)) moidCache.set(key, window.Orbits.moid(o, planet));
     const au = moidCache.get(key);
     return au === null ? null : { au, exact: false };
   }
@@ -283,7 +293,6 @@
     state.query = raw.trim().replace(/\s+/g, ' ');
     state.scope = group.id;
     state.detail = null;
-    state.center = 'Sun';
 
     // Step 1: an exact lookup, which is fast and covers every group.
     state.phase = 'lookup';
@@ -346,7 +355,6 @@
     state.token++; // a search still running mustn't replace the card the user opened
     state.detail = o;
     state.fromResults = fromResults;
-    state.center = (state.added.find((x) => x.obj.id === o.id) || {}).center || 'Sun';
     state.phase = 'detail';
     render();
     const h = document.querySelector('.card-title');
@@ -498,7 +506,7 @@
 
   function add(o) {
     if (isAdded(o) || !canAdd(o)) return;
-    state.added.push({ obj: o, center: state.center, visible: true });
+    state.added.push({ obj: o, fromEarth: false, visible: true });
     render();
     if (state.focus === 'Sun') moveCamera(); // the overview may need to grow
     // No visible notice: the object appears in the view and the list. Screen readers still hear it.
@@ -690,23 +698,23 @@
         <button type="button" class="button block" disabled>Add to scene</button>`;
     } else if (added) {
       actions = `
-        ${item.center !== 'Sun' ? `<p class="help" style="margin:0 0 8px">Orbit line drawn around ${esc(item.center)}.</p>` : ''}
+        ${nearEarthLately(o) ? `
+          <div class="toggle-field">
+            <label class="switch">
+              <input type="checkbox" role="switch" data-action="from-earth" ${item.fromEarth ? 'checked' : ''} aria-describedby="from-earth-help">
+              <span class="switch-track" aria-hidden="true"></span>
+              <span>Show its path as seen from Earth</span>
+            </label>
+            <p id="from-earth-help" class="help">${item.fromEarth
+              ? 'Its path over the past year, around Earth. Approximate: Earth’s pull isn’t included.'
+              : 'It has been near Earth this past year. Seen from here, its path circles around us.'}</p>
+          </div>` : ''}
         <div class="actions">
           <button type="button" class="button primary" data-action="fly">Fly to</button>
           <button type="button" class="button" data-action="remove">Remove</button>
         </div>`;
     } else {
       actions = `
-        <details class="more-options">
-          <summary>Orbit line drawn around: <b>${esc(state.center)}</b></summary>
-          <div class="field">
-            <label for="center">Draw the orbit line around</label>
-            <select id="center">
-              ${CENTERS.map((c) => `<option ${c === state.center ? 'selected' : ''}>${c}</option>`).join('')}
-            </select>
-            <p class="help">Asteroids and comets go around the Sun, so the line is drawn around it. Choose Earth to see how an object close to Earth moves around it, like 2026 QQ8 in 2026.</p>
-          </div>
-        </details>
         <button type="button" class="button primary block" data-action="add">Add to scene</button>`;
     }
     return `
@@ -743,7 +751,7 @@
           </button>
           <button type="button" class="added-name" data-open="${i}">
             <strong>${esc(o.display)}</strong>
-            <span>${esc(groupPhrase(o))}${x.center !== 'Sun' ? ` · around ${esc(x.center)}` : ''}${focused ? ' · in focus' : ''}</span>
+            <span>${esc(groupPhrase(o))}${x.fromEarth ? ' · seen from Earth' : ''}${focused ? ' · in focus' : ''}</span>
           </button>
           <button type="button" class="icon-button small ${focused ? 'is-focused' : ''}" data-fly="${i}" aria-label="Fly to ${esc(o.display)}" title="Fly to">
             <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4" stroke="currentColor" stroke-width="2"/></svg>
@@ -879,10 +887,16 @@
   });
 
   document.querySelector('.panel').addEventListener('change', (e) => {
-    if (e.target.id === 'center') {
-      state.center = e.target.value;
-      const b = document.querySelector('.more-options summary b');
-      if (b) b.textContent = state.center;
+    if (e.target.dataset.action === 'from-earth') {
+      const item = state.added.find((x) => x.obj.id === state.detail.id);
+      item.fromEarth = e.target.checked;
+      item.visible = true;
+      // Frame the path: focusing the object moves the camera to it, around Earth when the toggle is on.
+      state.focus = item.obj.display;
+      render();
+      moveCamera();
+      const sw = document.querySelector('[data-action="from-earth"]');
+      if (sw) sw.focus();
     } else if (e.target.id === 'sort') {
       state.sort = e.target.value;
       state.results = sortRows(state.allResults);
