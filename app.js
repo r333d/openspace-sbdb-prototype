@@ -27,6 +27,18 @@
   // loops around Earth, a famous close pass, a well-measured asteroid, a comet, a visitor passing
   // through, and part of a name (RH120 finds 13 objects). Test cases like a failed search are in
   // the README, not here.
+  // Icons for the card's facts, 16 px, drawn with currentColor. Placeholders: a designed set will
+  // replace them, so they're kept together here. OpenSpace's own icon file (src/icons/icons.tsx)
+  // has none for these ideas yet.
+  const icon = (paths) => `<svg class="fact-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
+  const FACT_ICONS = {
+    size: icon('<circle cx="12" cy="12" r="9"/><path d="M7 12h10M9.5 9.5 7 12l2.5 2.5M14.5 9.5 17 12l-2.5 2.5"/>'),
+    orbit: icon('<ellipse cx="12" cy="12" rx="10" ry="5.5"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="20.5" cy="9.2" r="1.6" fill="currentColor" stroke="none"/>'),
+    close: icon('<path d="M3 21A17 17 0 0 1 20 4"/><path d="M8 22A15 15 0 0 1 22 8" stroke-dasharray="1.5 2.5"/>'),
+    observed: icon('<path d="m3.5 13.5 12-6 2 4-12 6z"/><path d="m15.5 7.5 2.5-1.2 2 4-2.5 1.2"/><path d="m10 15.5-3 6M11.5 14.8l3 6.7"/>'),
+    pass: icon('<path d="M4 3c10 5 10 13 0 18"/><circle cx="17" cy="12" r="2" fill="currentColor"/>')
+  };
+
   const SUGGESTIONS = [
     { q: '2026 QQ8' },
     { q: 'Apophis' },
@@ -110,7 +122,6 @@
     playing: false,
     rate: 30.44, // days per second
     cardStyle: 'summary', // table | grouped | summary: the card layouts to compare
-    aboutOpen: false, // the card's "About this data", kept open once opened
     suggestOpen: false,
     suggestIndex: -1, // the highlighted item in the dropdown; -1 for none
     recent: loadRecent(),
@@ -849,7 +860,7 @@
       }
       html += '</p>';
     } else if (d < 0.1) {
-      html = `<p class="help">${esc(fmtDist(d))} from Earth on this date. <span class="legend-solid"></span>Solid: when telescopes saw it${observedParts(o) ? `, ${esc(observedParts(o).text)}` : ''}. <span class="legend-dotted"></span>Dotted: before or after. Approximate: Earth's pull isn't included.</p>`;
+      html = `<p class="help">${esc(fmtDist(d))} from Earth on this date. <span class="legend-solid"></span>Solid: when telescopes saw it. <span class="legend-dotted"></span>Dotted: before or after. Approximate: Earth's pull isn't included.</p>`;
     } else {
       html = `<p class="help">Far from Earth on this date: ${esc(fmtDist(d))}. Seen from here, its path is a wide loop.</p>`;
     }
@@ -959,41 +970,30 @@
       const obs = observedParts(o);
       // A number stays on one line with its unit ("2.5 million km").
       const keep = (v) => esc(v).replace(/ (?=\S+$)/, '&nbsp;').replace(/ million/, '&nbsp;million');
-      const stat = (value, label) => `<div class="stat"><span class="stat-value">${keep(value)}</span><span class="stat-label">${esc(label)}</span></div>`;
-      const sizeStat = o.D
-        ? stat(fmtLength(o.D), 'across')
-        : size.text === 'Unknown' ? stat('Unknown', 'size') : stat(size.text.replace(/^About /, ''), 'across, estimated');
+      const fact = (icon, value, label, note) => `
+            <li class="fact">${FACT_ICONS[icon]}<span><strong>${keep(value)}</strong> ${esc(label)}${note ? `<span class="fact-note">${esc(note)}</span>` : ''}</span></li>`;
       const monthYear = (jd) => fmtDay(jd).replace(/^\d+ /, '');
-      const orbitStat = isPassing(o)
-        ? stat(monthYear(visitTime(o)), 'closest to the Sun, passing through once')
-        : canAdd(o)
-          ? stat(o.per < 730 ? `${Math.round(o.per)} days` : `${(o.per / 365.25).toFixed(1)} years`, 'around the Sun')
-          : stat('No orbit', 'passes through once');
       const c = nearest ? closeness(o, planet) : null;
-      const nearStat = c ? stat(c.exact ? fmtDist(c.au) : nearest.text, `closest to ${planet}'s orbit`) : '';
-      // Where the numbers come from and how sure they are: tucked away, for whoever wants it.
-      // The tiles already say when a number is estimated; this says how.
-      const about = [
-        obs ? ['Observed', `${obs.text}${obs.days < 730 ? `, ${obs.days} days` : ''}`, obs.note.replace(/^\d+ days\. /, '')] : null,
-        size.note === 'Estimated from how bright it is' ? ['Size', 'Estimated from how bright it is', 'Most small objects have no measured size.'] : null,
-        nearest && nearest.note === 'Estimated from both orbits' ? [`${planet}'s orbit`, 'Closeness estimated from both orbits', `JPL gives it for Earth and Jupiter only.`] : null,
-        ['3D model', 'None yet', '']
-      ].filter(Boolean).map(([k, v, n]) => `<dt>${esc(k)}</dt><dd>${esc(v)}${n ? `<span class="note">${esc(n)}</span>` : ''}</dd>`).join('');
+      // One column, one fact per line, each with an icon to scan by. Facts with nothing to say
+      // (an unknown size, no 3D model yet) are left out rather than shown empty.
+      const facts = [
+        o.D ? fact('size', fmtLength(o.D), 'across')
+          : size.text !== 'Unknown' ? fact('size', size.text.replace(/^About /, ''), 'across, estimated') : '',
+        isPassing(o) ? fact('pass', monthYear(visitTime(o)), 'closest to the Sun, passing through once')
+          : canAdd(o) ? fact('orbit', o.per < 730 ? `${Math.round(o.per)} days` : `${(o.per / 365.25).toFixed(1)} years`, 'around the Sun')
+          : fact('pass', 'No orbit', 'passes through once'),
+        c ? fact('close', c.exact ? fmtDist(c.au) : nearest.text, `closest to ${planet}'s orbit${c.exact ? '' : ', estimated'}`) : '',
+        obs ? fact('observed', obs.text, 'seen by telescopes', obs.note) : ''
+      ].join('');
       return `${back}
         <article class="card card-summary">
           ${title}
           <p class="card-type">${esc(typeLine(o))}</p>
           ${sub ? `<p class="card-sub">${esc(sub)}</p>` : ''}
-          <div class="stats">${sizeStat}${orbitStat}${nearStat}</div>
+          <ul class="fact-list">${facts}</ul>
           ${buttons}
           ${pathSection}
-          <div class="card-about">
-            <details data-about ${state.aboutOpen ? 'open' : ''}>
-              <summary>About this data</summary>
-              <dl class="facts facts-quiet">${about}</dl>
-            </details>
-            ${link}
-          </div>
+          <p class="card-link">${link}</p>
         </article>`;
     }
 
@@ -1219,11 +1219,6 @@
     const el = sel && document.querySelector(sel);
     if (el) el.focus();
   }
-
-  // "About this data" stays as the user left it when the card redraws ('toggle' doesn't bubble).
-  document.querySelector('.panel').addEventListener('toggle', (e) => {
-    if (e.target.matches('[data-about]')) state.aboutOpen = e.target.open;
-  }, true);
 
   document.querySelector('.panel').addEventListener('change', (e) => {
     const act = e.target.dataset.action;

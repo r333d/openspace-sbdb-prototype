@@ -28,7 +28,7 @@ Two more to type, for reviewing the search itself (left out of the examples beca
 
 "Focus" at the top stands for where the camera is in OpenSpace. Set it to Venus or Mars and results sort by closeness to that planet's orbit; at Jupiter, searches also start in Jupiter trojans. Click the empty search field to see your recent searches. "Search speed" switches between JPL's real delays and fast ones.
 
-"Card" compares three layouts for the object card: Summary first (key numbers, then actions, with "About this data" folded away), Grouped (facts under headings), and the first version's table.
+"Card" compares three layouts for the object card: Summary first (the key facts in one column, each with an icon, then actions), Grouped (facts under headings), and the first version's table.
 
 Click the date in the toolbar to open a Time panel like OpenSpace's: play forwards or backwards, or go to a date. Add 2026 QQ8, turn on "Show its path as seen from Earth", then "Go to its next close pass".
 
@@ -57,7 +57,8 @@ Click the date in the toolbar to open a Time panel like OpenSpace's: play forwar
   - Notifications stay while the pointer or keyboard is on them, so Undo doesn't vanish mid-reach.
 - **Remove without a confirmation dialog, with Undo instead.** Adding back is one click, so a dialog calling it "irreversible" isn't needed. If the view was focused on the object, it moves to the Sun first, as the Exoplanets panel does.
 - **After adding, the view is the confirmation.** The object appears with a label and marker, and the card swaps "Add to scene" for "Fly to" and "Remove". No success message, though screen readers hear one. "Fly to" moves the camera to the object. Today the position node has nothing drawn on it.
-- **Detail only where it's needed.** Text in the card is either worth reading or folded away; there's no small print. The size tile already says "estimated"; how it's estimated, when telescopes saw the object and whether there's a 3D model sit under "About this data", next to the JPL link. The observed dates also appear as regular text where they matter, in the legend of the path seen from Earth.
+- **One column of facts, each with an icon.** The panel is narrow, so three tiles side by side wrapped their labels. Now each fact is one line: size, time around the Sun, closeness to the focused planet's orbit, and when telescopes saw it, with a note that the path before and after is estimated. The icons help scanning; the words stay. They're placeholders (`FACT_ICONS` in `app.js`), to be replaced by a designed set. OpenSpace's own icon file has none for these ideas yet.
+- **Nothing empty, nothing folded away.** A fact with nothing to say (an unknown size, no 3D model yet) is left out rather than shown as "None". What's left is worth reading, so it's always visible: no small print, no "About this data" to open.
 - **An empty state that shows what you'll get.** The empty panel has a small picture of an object on its orbit, one line on what to do, and examples to try. It replaces the help line under the search field, which stayed on screen after it had done its job; screen readers still hear it from the field. "Pick a group to search faster" isn't needed up front: the groups appear in the list while typing. "Added objects" appears once there's something in it.
 - **Plain errors next to the search field**, with the next step, instead of developer messages in the log.
 
