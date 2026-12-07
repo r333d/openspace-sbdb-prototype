@@ -107,6 +107,7 @@
     playing: false,
     rate: 30.44, // days per second
     cardStyle: 'summary', // table | grouped | summary: the card layouts to compare
+    aboutOpen: false, // the card's "About this data", kept open once opened
     suggestOpen: false,
     suggestIndex: -1, // the highlighted item in the dropdown; -1 for none
     recent: loadRecent(),
@@ -662,6 +663,9 @@
     $('focus-name').textContent = state.focus;
     syncFocusControl();
     $('clear').hidden = !$('search').value;
+    // The search help is for the empty panel. Once there's a search or a card, it only takes room;
+    // the group choice shows in the list while typing, and screen readers still hear the help.
+    $('search-help').hidden = state.phase !== 'idle';
     updateTimeUI();
     drawSketch();
   }
@@ -837,7 +841,7 @@
       }
       html += '</p>';
     } else if (d < 0.1) {
-      html = `<p class="help">${esc(fmtDist(d))} from Earth on this date. <span class="legend-solid"></span>Solid: dates when telescopes saw it. <span class="legend-dotted"></span>Dotted: before or after. Approximate: Earth's pull isn't included.</p>`;
+      html = `<p class="help">${esc(fmtDist(d))} from Earth on this date. <span class="legend-solid"></span>Solid: when telescopes saw it${observedParts(o) ? `, ${esc(observedParts(o).text)}` : ''}. <span class="legend-dotted"></span>Dotted: before or after. Approximate: Earth's pull isn't included.</p>`;
     } else {
       html = `<p class="help">Far from Earth on this date: ${esc(fmtDist(d))}. Seen from here, its path is a wide loop.</p>`;
     }
@@ -959,13 +963,14 @@
           : stat('No orbit', 'passes through once');
       const c = nearest ? closeness(o, planet) : null;
       const nearStat = c ? stat(c.exact ? fmtDist(c.au) : nearest.text, `closest to ${planet}'s orbit`) : '';
-      // The small print: where the numbers come from and how sure they are.
-      const fine = [
-        obs ? `Observed ${obs.text}${obs.days < 730 ? ` (${obs.days} days)` : ''}; before and after, its path is estimated.` : '',
-        size.note === 'Estimated from how bright it is' ? 'Size estimated from how bright it is.' : '',
-        nearest && nearest.note === 'Estimated from both orbits' ? `Closeness to ${planet}'s orbit estimated from both orbits.` : '',
-        'No 3D model yet.'
-      ].filter(Boolean).join(' ');
+      // Where the numbers come from and how sure they are: tucked away, for whoever wants it.
+      // The tiles already say when a number is estimated; this says how.
+      const about = [
+        obs ? ['Observed', `${obs.text}${obs.days < 730 ? `, ${obs.days} days` : ''}`, obs.note.replace(/^\d+ days\. /, '')] : null,
+        size.note === 'Estimated from how bright it is' ? ['Size', 'Estimated from how bright it is', 'Most small objects have no measured size.'] : null,
+        nearest && nearest.note === 'Estimated from both orbits' ? [`${planet}'s orbit`, 'Closeness estimated from both orbits', `JPL gives it for Earth and Jupiter only.`] : null,
+        ['3D model', 'None yet', '']
+      ].filter(Boolean).map(([k, v, n]) => `<dt>${esc(k)}</dt><dd>${esc(v)}${n ? `<span class="note">${esc(n)}</span>` : ''}</dd>`).join('');
       return `${back}
         <article class="card card-summary">
           ${title}
@@ -974,7 +979,13 @@
           <div class="stats">${sizeStat}${orbitStat}${nearStat}</div>
           ${buttons}
           ${pathSection}
-          <p class="card-fine">${esc(fine)} ${link}</p>
+          <div class="card-about">
+            <details data-about ${state.aboutOpen ? 'open' : ''}>
+              <summary>About this data</summary>
+              <dl class="facts facts-quiet">${about}</dl>
+            </details>
+            ${link}
+          </div>
         </article>`;
     }
 
@@ -1198,6 +1209,11 @@
     const el = sel && document.querySelector(sel);
     if (el) el.focus();
   }
+
+  // "About this data" stays as the user left it when the card redraws ('toggle' doesn't bubble).
+  document.querySelector('.panel').addEventListener('toggle', (e) => {
+    if (e.target.matches('[data-about]')) state.aboutOpen = e.target.open;
+  }, true);
 
   document.querySelector('.panel').addEventListener('change', (e) => {
     const act = e.target.dataset.action;

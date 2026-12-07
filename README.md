@@ -19,7 +19,7 @@ It's a design sketch, not OpenSpace: the 3D view is a flat drawing seen from abo
 
 "Focus" at the top stands for where the camera is in OpenSpace. Set it to Venus or Mars and results sort by closeness to that planet's orbit; at Jupiter, searches also start in Jupiter trojans. Click the empty search field to see your recent searches. "Search speed" switches between JPL's real delays and fast ones.
 
-"Card" compares three layouts for the object card: Summary first (key numbers, then actions, then the small print), Grouped (facts under headings), and the first version's table.
+"Card" compares three layouts for the object card: Summary first (key numbers, then actions, with "About this data" folded away), Grouped (facts under headings), and the first version's table.
 
 Click the date in the toolbar to open a Time panel like OpenSpace's: play forwards or backwards, or go to a date. Add 2026 QQ8, turn on "Show its path as seen from Earth", then "Go to its next close pass".
 
@@ -48,6 +48,7 @@ Click the date in the toolbar to open a Time panel like OpenSpace's: play forwar
   - Notifications stay while the pointer or keyboard is on them, so Undo doesn't vanish mid-reach.
 - **Remove without a confirmation dialog, with Undo instead.** Adding back is one click, so a dialog calling it "irreversible" isn't needed. If the view was focused on the object, it moves to the Sun first, as the Exoplanets panel does.
 - **After adding, the view is the confirmation.** The object appears with a label and marker, and the card swaps "Add to scene" for "Fly to" and "Remove". No success message, though screen readers hear one. "Fly to" moves the camera to the object. Today the position node has nothing drawn on it.
+- **Detail only where it's needed.** Text in the card is either worth reading or folded away; there's no small print. The size tile already says "estimated"; how it's estimated, when telescopes saw the object and whether there's a 3D model sit under "About this data", next to the JPL link. The observed dates also appear as regular text where they matter, in the legend of the path seen from Earth. The help under the search field shows only while the panel is empty: after that the group choice appears in the list while typing, and screen readers still hear the help from the field.
 - **Plain errors next to the search field**, with the next step, instead of developer messages in the log.
 
 ## Open questions

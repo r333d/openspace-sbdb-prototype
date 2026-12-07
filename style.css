@@ -782,8 +782,17 @@ button, input, select { font: inherit; color: inherit; }
 .stat-label { font-size: 11px; line-height: 1.3; color: var(--muted); }
 .card-summary .toggle-field { margin: 14px 0 0; padding-top: 2px; }
 .card-summary .toggle-field .card-section { margin-top: 10px; }
-.card-fine { margin: 14px 0 0; padding-top: 10px; border-top: 1px solid var(--dark-5); font-size: 12px; line-height: 1.5; color: var(--muted); }
-.card-fine .jpl-link { margin-top: 0; font-size: 12px; }
+/* "About this data" and the JPL link share one line until opened. */
+.card-about { position: relative; margin: 14px 0 0; padding-top: 10px; border-top: 1px solid var(--dark-5); font-size: 13px; }
+.card-about summary { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; color: var(--dark-0); cursor: pointer; list-style: none; }
+.card-about summary::-webkit-details-marker { display: none; }
+.card-about summary::before { content: ""; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); transition: transform 0.15s; }
+.card-about details[open] summary::before { transform: rotate(45deg); }
+.card-about summary:hover { color: var(--text); }
+.card-about .facts { margin: 8px 0 0; grid-template-columns: 96px 1fr; }
+.card-about .facts dd { color: var(--dark-0); }
+.card-about .jpl-link { position: absolute; top: 10px; right: 0; margin: 0; line-height: 24px; }
+@media (prefers-reduced-motion: reduce) { .card-about summary::before { transition: none; } }
 
 .action-help { margin: 0 0 8px; }
 .button.visit { margin-top: 6px; }
