@@ -663,9 +663,6 @@
     $('focus-name').textContent = state.focus;
     syncFocusControl();
     $('clear').hidden = !$('search').value;
-    // The search help is for the empty panel. Once there's a search or a card, it only takes room;
-    // the group choice shows in the list while typing, and screen readers still hear the help.
-    $('search-help').hidden = state.phase !== 'idle';
     updateTimeUI();
     drawSketch();
   }
@@ -682,7 +679,7 @@
 
   function chipsHtml() {
     return `<div class="chips">${SUGGESTIONS.map((s) =>
-      `<button type="button" class="chip" data-try="${esc(s.q)}">${esc(s.q)}${s.note ? ` <small>${esc(s.note)}</small>` : ''}</button>`
+      `<button type="button" class="chip" data-try="${esc(s.q)}">${esc(s.q)}</button>`
     ).join('')}</div>`;
   }
 
@@ -694,9 +691,17 @@
     switch (state.phase) {
       case 'idle':
         el.innerHTML = state.added.length ? '' : `
-          <div class="state">
-            <p>Add asteroids and comets to the scene, with their orbits.</p>
-            <p class="help">Try one of these. The prototype has saved answers for them:</p>
+          <div class="empty">
+            <svg class="empty-art" viewBox="0 0 96 64" width="96" height="64" aria-hidden="true">
+              <defs><linearGradient id="art-fade" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="currentColor" stop-opacity="0"/><stop offset="1" stop-color="currentColor"/></linearGradient></defs>
+              <ellipse cx="48" cy="34" rx="40" ry="20" class="art-orbit"/>
+              <circle cx="48" cy="34" r="4" class="art-sun"/>
+              <path d="M13.4 24A40 20 0 0 1 58.4 14.7" class="art-trail"/>
+              <path d="M60.5 15.5c.6-3 3.6-4.6 6.4-3.9 2.9.7 4.4 3.6 3.5 6.3-.9 2.8-3.9 4-6.6 3.3-2.4-.6-3.8-3.2-3.3-5.7z" class="art-rock"/>
+            </svg>
+            <p class="empty-title">Add asteroids and comets</p>
+            <p class="empty-text">Search NASA/JPL's 1.4 million by name or designation. Each one appears in the view with its orbit.</p>
+            <p class="empty-try">Try one:</p>
             ${chipsHtml()}
           </div>`;
         break;
@@ -1011,8 +1016,10 @@
   function renderAdded() {
     const el = $('added-list');
     $('added-title').textContent = state.added.length ? `Added objects (${state.added.length})` : 'Added objects';
+    // Nothing to list yet: the section stays out of the way until the first object is added.
+    document.querySelector('.added').hidden = !state.added.length;
     if (!state.added.length) {
-      el.innerHTML = '<p class="added-empty">Nothing added yet. Objects you add appear here and in the Scene panel.</p>';
+      el.innerHTML = '';
       return;
     }
     // Unlike OpenSpace's shared Scene row (icons only), every control says what it does: these are used
@@ -1202,7 +1209,7 @@
     let sel = null;
     if (d.fly !== undefined) sel = `[data-fly="${d.fly}"]`;
     else if (d.visible !== undefined) sel = `[data-visible="${d.visible}"]`;
-    else if (d.remove !== undefined) sel = state.added.length ? `[data-open="${Math.min(+d.remove, state.added.length - 1)}"]` : '#added-title';
+    else if (d.remove !== undefined) sel = state.added.length ? `[data-open="${Math.min(+d.remove, state.added.length - 1)}"]` : '#search';
     else if (d.action === 'remove') sel = '[data-action="add"]';
     else if (d.action === 'add') sel = '[data-action="fly"]';
     else if (d.action) sel = `[data-action="${d.action}"]`;
