@@ -780,17 +780,36 @@
     }
   }
 
+  // "What do these mean?" mirrors the rows: groups are words on the right of each row, so they're
+  // explained in words; values carry an icon in the row, so they carry the same icon here. Only the
+  // groups in the current results are listed.
+  const GROUP_MEANINGS = [
+    ['Near-Earth', "Comes within 1.3 times Earth's distance from the Sun."],
+    ['Mars-crossing', "Crosses Mars's orbit, between the main belt and Earth."],
+    ['Main belt', "Between Mars and Jupiter, where most asteroids are."],
+    ['Jupiter trojan', "Shares Jupiter's orbit, ahead of or behind it."],
+    ['Comet', "Icy; grows a tail near the Sun."],
+    ['Centaur', "Between Jupiter and Neptune."],
+    ['Beyond Neptune', "Orbits further out than Neptune."],
+    ['Interstellar object', "From outside the Solar System, passing through once."],
+  ];
+
   function explainHtml() {
-    const planet = `${nearPlanet()}'s`;
+    const s = currentSort();
+    const present = new Set(state.results.map(groupShort));
+    const groups = GROUP_MEANINGS.filter(([g]) => present.has(g));
+    const term = (t, d) => `<dt>${t}</dt><dd>${esc(d)}</dd>`;
+    const near = isPlanet(s)
+      ? term(`${FACT_ICONS.close}${esc(`From ${s}'s orbit`)}`,
+        `How close the object's path comes to ${s}'s path. The list is sorted by it; change that with Sort.${['Earth', 'Jupiter'].includes(s) ? '' : ' JPL gives this for Earth and Jupiter only, so here it is estimated from both orbits.'}`)
+      : '';
     return `
       <div class="explain" id="explain">
-        <dl>
-          <dt>Near-Earth</dt><dd>Comes within 1.3 times Earth's distance from the Sun.</dd>
-          <dt>Main belt</dt><dd>Between Mars and Jupiter, where most asteroids are.</dd>
-          <dt>Jupiter trojan</dt><dd>Shares Jupiter's orbit, ahead of or behind it.</dd>
-          <dt>Comet</dt><dd>Icy; grows a tail near the Sun.</dd>
-          <dt class="explain-icon">${FACT_ICONS.size} Size</dt><dd>Distance across. “~” means estimated from how bright it is: most small objects have no measured size.</dd>
-          <dt class="explain-icon">${FACT_ICONS.close} Closest to ${planet} orbit</dt><dd>How close the object's path comes to ${planet} path. Sorting follows where the camera is; change it with Sort.${['Earth', 'Jupiter'].includes(nearPlanet()) ? '' : ' JPL gives this for Earth and Jupiter only, so here it is estimated from both orbits.'}</dd>
+        ${groups.length ? `<h4 class="explain-head">Groups</h4><dl>${groups.map(([g, d]) => term(esc(g), d)).join('')}</dl>` : ''}
+        <h4 class="explain-head">Values</h4>
+        <dl class="explain-values">
+          ${term(`${FACT_ICONS.size}Across`, 'Its size. “~” means estimated from how bright it is: most small objects have no measured size.')}
+          ${near}
         </dl>
       </div>`;
   }

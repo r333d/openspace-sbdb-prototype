@@ -352,8 +352,7 @@ button, input, select { font: inherit; color: inherit; }
 .result-facts { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 3px; font-size: 13px; color: var(--dark-0); }
 .result-facts:empty { display: none; }
 .row-fact { display: inline-flex; align-items: center; gap: 6px; }
-.row-fact .fact-icon, .explain-icon .fact-icon { width: 16px; height: 16px; color: var(--muted); }
-.explain-icon { display: flex; align-items: center; gap: 6px; }
+.row-fact .fact-icon, .explain-values .fact-icon { width: 16px; height: 16px; color: var(--muted); }
 
 .result-meta { display: block; font-size: 12px; color: var(--muted); }
 .result-near { display: block; font-size: 12px; color: var(--muted); margin-top: 1px; }
@@ -676,9 +675,14 @@ button, input, select { font: inherit; color: inherit; }
   font-size: 13px;
 }
 
-.explain dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 4px 10px; }
+/* Term above its meaning, like labels above fields. Values carry the icon they have in the rows. */
+.explain-head { margin: 0 0 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.explain-head:not(:first-child) { margin-top: 12px; }
+.explain dl { margin: 0; display: flex; flex-direction: column; gap: 6px; }
 .explain dt { font-weight: 600; }
 .explain dd { margin: 0; color: var(--dark-0); }
+.explain-values dt { display: flex; align-items: center; gap: 6px; }
+.explain-values dd { padding-left: 22px; }
 
 .scope-note { margin: 0 0 8px; font-size: 12px; color: var(--muted); }
 
