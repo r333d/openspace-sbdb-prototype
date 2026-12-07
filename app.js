@@ -27,10 +27,10 @@
   // loops around Earth, a famous close pass, a well-measured asteroid, a comet, a visitor passing
   // through, and part of a name (RH120 finds 13 objects). Test cases like a failed search are in
   // the README, not here.
-  // Icons for the card's facts, 16 px, drawn with currentColor. Placeholders: a designed set will
+  // Icons for the card's facts, 20 px, drawn with currentColor. Placeholders: a designed set will
   // replace them, so they're kept together here. OpenSpace's own icon file (src/icons/icons.tsx)
   // has none for these ideas yet.
-  const icon = (paths) => `<svg class="fact-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
+  const icon = (paths) => `<svg class="fact-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
   const FACT_ICONS = {
     size: icon('<circle cx="12" cy="12" r="9"/><path d="M7 12h10M9.5 9.5 7 12l2.5 2.5M14.5 9.5 17 12l-2.5 2.5"/>'),
     orbit: icon('<ellipse cx="12" cy="12" rx="10" ry="5.5"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="20.5" cy="9.2" r="1.6" fill="currentColor" stroke="none"/>'),
