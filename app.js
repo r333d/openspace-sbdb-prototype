@@ -970,20 +970,22 @@
       const obs = observedParts(o);
       // A number stays on one line with its unit ("2.5 million km").
       const keep = (v) => esc(v).replace(/ (?=\S+$)/, '&nbsp;').replace(/ million/, '&nbsp;million');
-      const fact = (icon, value, label, note) => `
-            <li class="fact">${FACT_ICONS[icon]}<span><strong>${keep(value)}</strong> ${esc(label)}${note ? `<span class="fact-note">${esc(note)}</span>` : ''}</span></li>`;
+      // Every fact reads the same way: a short label, then the data. Qualifiers like "estimated" go in
+      // the label, so the data stays a plain value.
+      const fact = (icon, label, value) => `
+            <li class="fact">${FACT_ICONS[icon]}<span><span class="fact-label">${esc(label)}</span><strong class="fact-value">${keep(value)}</strong></span></li>`;
       const monthYear = (jd) => fmtDay(jd).replace(/^\d+ /, '');
       const c = nearest ? closeness(o, planet) : null;
-      // One column, one fact per line, each with an icon to scan by. Facts with nothing to say
+      // One column, one fact per item, each with an icon to scan by. Facts with nothing to say
       // (an unknown size, no 3D model yet) are left out rather than shown empty.
       const facts = [
-        o.D ? fact('size', fmtLength(o.D), 'across')
-          : size.text !== 'Unknown' ? fact('size', size.text.replace(/^About /, ''), 'across, estimated') : '',
-        isPassing(o) ? fact('pass', monthYear(visitTime(o)), 'closest to the Sun, passing through once')
-          : canAdd(o) ? fact('orbit', o.per < 730 ? `${Math.round(o.per)} days` : `${(o.per / 365.25).toFixed(1)} years`, 'around the Sun')
-          : fact('pass', 'No orbit', 'passes through once'),
-        c ? fact('close', c.exact ? fmtDist(c.au) : nearest.text, `closest to ${planet}'s orbit${c.exact ? '' : ', estimated'}`) : '',
-        obs ? fact('observed', obs.text, 'seen by telescopes', obs.note) : ''
+        o.D ? fact('size', 'Size', fmtLength(o.D))
+          : size.text !== 'Unknown' ? fact('size', 'Size, estimated', size.text.replace(/^About /, '').replace(/ across$/, '')) : '',
+        isPassing(o) ? fact('pass', 'Closest to the Sun', monthYear(visitTime(o)))
+          : canAdd(o) ? fact('orbit', 'Around the Sun', o.per < 730 ? `${Math.round(o.per)} days` : `${(o.per / 365.25).toFixed(1)} years`)
+          : '',
+        c ? fact('close', `Closest to ${planet}'s orbit${c.exact ? '' : ', estimated'}`, c.exact ? fmtDist(c.au) : nearest.text.replace(/^About /, '')) : '',
+        obs ? fact('observed', 'Observed', obs.days < 730 ? `${obs.text} (${obs.days} days)` : obs.text) : ''
       ].join('');
       return `${back}
         <article class="card card-summary">
