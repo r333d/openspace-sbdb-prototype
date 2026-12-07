@@ -8,14 +8,23 @@ It's a design sketch, not OpenSpace: the 3D view is a flat drawing seen from abo
 
 ## What to try
 
-| Search | Shows |
+The empty panel offers six examples, each showing something different:
+
+| Example | Shows |
 |---|---|
-| `2026 QQ8` | An exact match: straight to the object's card (JPL answers in about half a second). |
+| `2026 QQ8` | An exact match: straight to the object's card (JPL answers in about half a second). After adding, its path seen from Earth loops around us. |
+| `Apophis` | A famous close pass: add it, turn on "Show its path as seen from Earth", and jump to 13 Apr 2029. |
+| `Bennu` | A well-measured asteroid: its size is measured, not estimated. |
+| `Halley` | A comet. Near-Earth objects finds it; searching everything also finds an asteroid with the same name. |
+| `'Oumuamua` | A visitor passing through: "Show its path, Sep 2017" adds its path and moves time to its visit. |
+| `RH120` | Part of a name: the minimoon 2006 RH120 comes first, sorted by how close its orbit comes to Earth's. |
+
+Two more to type, for reviewing the search itself (left out of the examples because they show the panel at work rather than what it's for):
+
+| Type | Shows |
+|---|---|
 | `QQ8` | While you type, a list asks where to search. Near-Earth objects (about 1 s) finds 3; "Search everything" (10–15 s) finds 180. |
-| `RH120` | The minimoon 2006 RH120 comes first, sorted by how close its orbit comes to Earth's. |
-| `Halley` | Near-Earth objects finds the comet; searching everything also finds an asteroid with the same name. |
-| `'Oumuamua` | An object that can't be added: it has no orbit around the Sun. |
-| `xyz123` | No match. |
+| `xyz123` | No match, and what the panel says then. |
 
 "Focus" at the top stands for where the camera is in OpenSpace. Set it to Venus or Mars and results sort by closeness to that planet's orbit; at Jupiter, searches also start in Jupiter trojans. Click the empty search field to see your recent searches. "Search speed" switches between JPL's real delays and fast ones.
 

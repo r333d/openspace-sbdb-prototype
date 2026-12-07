@@ -23,14 +23,17 @@
     all: () => true
   };
 
+  // Examples for people trying the panel, each showing something different: a minimoon whose path
+  // loops around Earth, a famous close pass, a well-measured asteroid, a comet, a visitor passing
+  // through, and part of a name (RH120 finds 13 objects). Test cases like a failed search are in
+  // the README, not here.
   const SUGGESTIONS = [
-    { q: '2026 QQ8', note: 'exact' },
-    { q: 'QQ8' },
-    { q: 'RH120' },
+    { q: '2026 QQ8' },
+    { q: 'Apophis' },
     { q: 'Bennu' },
     { q: 'Halley' },
     { q: "'Oumuamua" },
-    { q: 'xyz123', note: 'no match' }
+    { q: 'RH120' }
   ];
 
   const CLASSES = {
