@@ -830,7 +830,7 @@
             ${sortOptions().map((k) => `<option value="${k}" ${k === currentSort() ? 'selected' : ''}>${esc(sortLabel(k))}</option>`).join('')}
           </select>
         </label>
-        <button type="button" class="text-button" data-action="explain" aria-expanded="${state.explain}" aria-controls="explain" style="font-size:12px">What do these mean?</button>
+        <button type="button" class="text-button" data-action="explain" aria-expanded="${state.explain}" aria-controls="explain">What do these mean?</button>
       </div>
       ${state.explain ? explainHtml() : ''}
       <ul class="result-list">
@@ -1042,7 +1042,7 @@
           <dt>Orbit</dt><dd>${esc(orbit.text)}${orbit.note ? `<span class="note">${esc(orbit.note)}</span>` : ''}</dd>
           ${nearest ? `<dt>Nearest</dt><dd>${esc(nearest.text)} from ${planet}'s orbit<span class="note">${esc(nearest.note)}</span></dd>` : ''}
           ${observedHtml(o)}
-          <dt>3D model</dt><dd><span class="note" style="font-size:13px">None yet</span></dd>
+          <dt>3D model</dt><dd>None yet</dd>
         </dl>
         ${pathSection}
         ${buttons}
