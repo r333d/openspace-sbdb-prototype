@@ -121,7 +121,6 @@
     time: window.Sketch.NOW_JD, // the simulation date (Julian date)
     playing: false,
     rate: 30.44, // days per second
-    cardStyle: 'summary', // table | grouped | summary: the card layouts to compare
     whyOpen: false, // "Why?" under the path seen from Earth, kept open once opened
     suggestOpen: false,
     suggestIndex: -1, // the highlighted item in the dropdown; -1 for none
@@ -245,14 +244,6 @@
       return { text: `About ${fmtLength(lo).replace(/ (m|km)$/, '')}–${fmtLength(hi)}`, note: 'Estimated from how bright it is' };
     }
     return { text: 'Unknown', note: o.kind === 'comet' ? 'Comets are hidden in their own dust and gas' : '' };
-  }
-
-  function orbitLine(o) {
-    if (isPassing(o)) return { text: 'Passing through, once', note: `Closest to the Sun on ${fmtDay(visitTime(o))}; it won't come back.` };
-    if (!canAdd(o)) return { text: 'Passing through', note: "Doesn't go around the Sun" };
-    const days = o.per;
-    if (days < 730) return { text: `Around the Sun every ${Math.round(days)} days` };
-    return { text: `Around the Sun every ${(days / 365.25).toFixed(1)} years` };
   }
 
   // MOID: how close the object's orbit comes to a planet's orbit. JPL gives it for Earth and Jupiter;
@@ -880,11 +871,6 @@
     return { text, note, days };
   }
 
-  function observedHtml(o) {
-    const p = observedParts(o);
-    return p ? `<dt>Observed</dt><dd>${esc(p.text)}<span class="note">${esc(p.note)}</span></dd>` : '';
-  }
-
   // Close passes: JPL's close approaches to Earth within 0.05 AU (7.5 million km). JPL works these
   // out with the planets' pull, unlike the sketch.
   function approachesOf(o) {
@@ -933,11 +919,9 @@
     return html;
   }
 
-  // The card comes in three layouts, switchable from the prototype bar, to compare hierarchy:
-  // table (the first version), grouped (facts under headings), summary (key numbers first).
+  // The object card: identity, the key facts in one column with icons, actions, view options, link.
   function detailHtml(o) {
     const size = sizeLong(o);
-    const orbit = orbitLine(o);
     // Follow the sort the user picked; with a size or name sort, follow the focus.
     const planet = nearPlanet();
     const nearest = nearestLine(o, planet);
@@ -945,11 +929,10 @@
     const item = state.added.find((x) => x.obj.id === o.id);
     const sub = o.fullName !== o.display && o.fullName !== `(${o.display})` ? o.fullName : '';
     const jpl = `https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html#/?sstr=${encodeURIComponent(o.id)}`;
-    const style = state.cardStyle;
 
     const pathSection = added && passesNearEarth(o) ? `
       <div class="toggle-field">
-        ${style === 'summary' ? '<h4 class="card-section">In the view</h4>' : ''}
+        <h4 class="card-section">In the view</h4>
         <label class="switch">
           <input type="checkbox" role="switch" data-action="from-earth" ${item.fromEarth ? 'checked' : ''} aria-describedby="path-status">
           <span class="switch-track" aria-hidden="true"></span>
@@ -996,81 +979,35 @@
       : homeLink();
     const title = `<h3 class="card-title" tabindex="-1">${esc(o.display)}</h3>`;
 
-    if (style === 'grouped') {
-      const obs = observedParts(o);
-      const row = (label, value, note) => `<dt>${esc(label)}</dt><dd><strong>${esc(value)}</strong>${note ? `<span class="note">${esc(note)}</span>` : ''}</dd>`;
-      return `${back}
-        <article class="card card-grouped">
-          ${title}
-          ${sub ? `<p class="card-sub">${esc(sub)}</p>` : ''}
-          <p class="card-type">${esc(typeLine(o))}</p>
-          <h4 class="card-section">Size</h4>
-          <dl class="facts">${row('Across', size.text.replace(/ across$/, ''), size.note)}</dl>
-          <h4 class="card-section">Its path</h4>
-          <dl class="facts">
-            ${row('Around the Sun', orbit.text.replace(/^Around the Sun /, ''), orbit.note)}
-            ${nearest ? row(`Closest to ${planet}'s orbit`, nearest.text, nearest.note) : ''}
-          </dl>
-          <h4 class="card-section">About the data</h4>
-          <dl class="facts facts-quiet">
-            ${obs ? `<dt>Observed</dt><dd>${esc(obs.text)}<span class="note">${esc(obs.note)}</span></dd>` : ''}
-            <dt>3D model</dt><dd>None yet</dd>
-          </dl>
-          ${pathSection}
-          ${buttons}
-          ${link}
-        </article>`;
-    }
-
-    if (style === 'summary') {
-      const obs = observedParts(o);
-      // A number stays on one line with its unit ("2.5 million km").
-      const keep = (v) => esc(v).replace(/ (?=\S+$)/, '&nbsp;').replace(/ million/, '&nbsp;million');
-      // Every fact reads the same way: a short label, then the data. Qualifiers like "estimated" go in
-      // the label, so the data stays a plain value.
-      const fact = (icon, label, value) => `
-            <li class="fact">${FACT_ICONS[icon]}<span><span class="fact-label">${esc(label)}</span><strong class="fact-value">${keep(value)}</strong></span></li>`;
-      const monthYear = (jd) => fmtDay(jd).replace(/^\d+ /, '');
-      const c = nearest ? closeness(o, planet) : null;
-      // One column, one fact per item, each with an icon to scan by. Facts with nothing to say
-      // (an unknown size, no 3D model yet) are left out rather than shown empty.
-      const facts = [
-        o.D ? fact('size', 'Size', fmtLength(o.D))
-          : size.text !== 'Unknown' ? fact('size', 'Size, estimated', size.text.replace(/^About /, '').replace(/ across$/, '')) : '',
-        isPassing(o) ? fact('pass', 'Closest to the Sun', monthYear(visitTime(o)))
-          : canAdd(o) ? fact('orbit', 'Around the Sun', o.per < 730 ? `${Math.round(o.per)} days` : `${(o.per / 365.25).toFixed(1)} years`)
-          : '',
-        c ? fact('close', `Closest to ${planet}'s orbit${c.exact ? '' : ', estimated'}`, c.exact ? fmtDist(c.au) : nearest.text.replace(/^About /, '')) : '',
-        obs ? fact('observed', 'Observed', obs.days < 730 ? `${obs.text} (${obs.days} days)` : obs.text) : ''
-      ].join('');
-      return `${back}
-        <article class="card card-summary">
-          ${title}
-          <p class="card-type">${esc(typeLine(o))}</p>
-          ${sub ? `<p class="card-sub">${esc(sub)}</p>` : ''}
-          <ul class="fact-list">${facts}</ul>
-          ${buttons}
-          ${pathSection}
-          <p class="card-link">${link}</p>
-        </article>`;
-    }
-
-    // The first version: one table.
+    const obs = observedParts(o);
+    // A number stays on one line with its unit ("2.5 million km").
+    const keep = (v) => esc(v).replace(/ (?=\S+$)/, '&nbsp;').replace(/ million/, '&nbsp;million');
+    // Every fact reads the same way: a short label, then the data. Qualifiers like "estimated" go in
+    // the label, so the data stays a plain value.
+    const fact = (icon, label, value) => `
+          <li class="fact">${FACT_ICONS[icon]}<span><span class="fact-label">${esc(label)}</span><strong class="fact-value">${keep(value)}</strong></span></li>`;
+    const monthYear = (jd) => fmtDay(jd).replace(/^\d+ /, '');
+    const c = nearest ? closeness(o, planet) : null;
+    // One column, one fact per item, each with an icon to scan by. Facts with nothing to say
+    // (an unknown size, no 3D model yet) are left out rather than shown empty.
+    const facts = [
+      o.D ? fact('size', 'Size', fmtLength(o.D))
+        : size.text !== 'Unknown' ? fact('size', 'Size, estimated', size.text.replace(/^About /, '').replace(/ across$/, '')) : '',
+      isPassing(o) ? fact('pass', 'Closest to the Sun', monthYear(visitTime(o)))
+        : canAdd(o) ? fact('orbit', 'Around the Sun', o.per < 730 ? `${Math.round(o.per)} days` : `${(o.per / 365.25).toFixed(1)} years`)
+        : '',
+      c ? fact('close', `Closest to ${planet}'s orbit${c.exact ? '' : ', estimated'}`, c.exact ? fmtDist(c.au) : nearest.text.replace(/^About /, '')) : '',
+      obs ? fact('observed', 'Observed', obs.days < 730 ? `${obs.text} (${obs.days} days)` : obs.text) : ''
+    ].join('');
     return `${back}
-      <article class="card">
+      <article class="card card-summary">
         ${title}
+        <p class="card-type">${esc(typeLine(o))}</p>
         ${sub ? `<p class="card-sub">${esc(sub)}</p>` : ''}
-        <dl class="facts">
-          <dt>Type</dt><dd>${esc(typeLine(o))}</dd>
-          <dt>Size</dt><dd>${esc(size.text)}${size.note ? `<span class="note">${esc(size.note)}</span>` : ''}</dd>
-          <dt>Orbit</dt><dd>${esc(orbit.text)}${orbit.note ? `<span class="note">${esc(orbit.note)}</span>` : ''}</dd>
-          ${nearest ? `<dt>Nearest</dt><dd>${esc(nearest.text)} from ${planet}'s orbit<span class="note">${esc(nearest.note)}</span></dd>` : ''}
-          ${observedHtml(o)}
-          <dt>3D model</dt><dd>None yet</dd>
-        </dl>
-        ${pathSection}
+        <ul class="fact-list">${facts}</ul>
         ${buttons}
-        ${link}
+        ${pathSection}
+        <p class="card-link">${link}</p>
       </article>`;
   }
 
@@ -1337,7 +1274,6 @@
 
   $('proto-focus').addEventListener('change', (e) => setFocus(e.target.value));
 
-  $('proto-card').addEventListener('change', (e) => { state.cardStyle = e.target.value; render(); });
 
   $('reset').addEventListener('click', () => {
     Object.assign(state, {
