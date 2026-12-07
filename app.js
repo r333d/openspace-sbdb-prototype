@@ -1053,8 +1053,10 @@
   function renderAdded() {
     const el = $('added-list');
     $('added-title').textContent = state.added.length ? `Added objects (${state.added.length})` : 'Added objects';
-    // Nothing to list yet: the section stays out of the way until the first object is added.
-    document.querySelector('.added').hidden = !state.added.length;
+    // The list belongs to the panel's home view (no search, no card). While a card is open, its own
+    // Fly to and Remove cover that object, so the same actions don't show twice; below a long list
+    // of results it would be out of sight anyway. Empty, it stays out of the way.
+    document.querySelector('.added').hidden = !state.added.length || state.phase !== 'idle';
     if (!state.added.length) {
       el.innerHTML = '';
       return;
