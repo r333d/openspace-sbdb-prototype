@@ -832,7 +832,7 @@
       <div class="results-head">
         <p class="results-count">${label} “${esc(state.query)}”</p>
       </div>
-      ${group.id !== 'all' ? `<p class="scope-note">Not here? <button type="button" class="text-button" data-action="everything">Search everything</button> (10–15 s)</p>` : ''}
+      ${group.id !== 'all' ? `<p class="scope-note">Not here? <button type="button" class="text-button in-text" data-action="everything">Search everything</button> (10–15 s)</p>` : ''}
       <div class="results-tools">
         <label class="sort">Sort
           <select id="sort">
@@ -1056,24 +1056,29 @@
 
   // ---------- Toasts and announcements ----------
 
+  // Like OpenSpace's shared notifications (Mantine): bottom right, a × to close, gone after 6 s.
   function toast(text, actionLabel, action) {
     const box = $('toasts');
     const t = document.createElement('div');
     t.className = 'toast';
-    t.innerHTML = `<p>${esc(text)}</p>${actionLabel ? `<button type="button" class="text-button">${esc(actionLabel)}</button>` : ''}`;
+    t.innerHTML = `<p>${esc(text)}</p>${actionLabel ? `<button type="button" class="text-button toast-action">${esc(actionLabel)}</button>` : ''}
+      <button type="button" class="toast-close" aria-label="Close notification">&times;</button>`;
     const close = () => t.remove();
-    if (actionLabel) t.querySelector('button').addEventListener('click', () => { action(); close(); });
+    if (actionLabel) t.querySelector('.toast-action').addEventListener('click', () => { action(); close(); });
+    t.querySelector('.toast-close').addEventListener('click', close);
     box.appendChild(t);
     while (box.children.length > 3) box.firstChild.remove();
-    // Stay while the pointer or the keyboard is on it, so Undo can't vanish mid-reach.
-    let timer = setTimeout(close, 7000);
+    // Paused while the pointer is on it (as Mantine does) and also while keyboard focus is (our
+    // addition), so Undo can't vanish mid-reach.
+    let timer = setTimeout(close, 6000);
     const hold = () => clearTimeout(timer);
-    const resume = () => { clearTimeout(timer); timer = setTimeout(close, 4000); };
+    const resume = () => { clearTimeout(timer); timer = setTimeout(close, 6000); };
     t.addEventListener('mouseenter', hold);
     t.addEventListener('mouseleave', resume);
     t.addEventListener('focusin', hold);
     t.addEventListener('focusout', resume);
   }
+
 
   function announce(text) {
     let live = $('announcer');
