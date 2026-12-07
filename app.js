@@ -391,6 +391,22 @@
     setTimeout(() => tick(token), 250);
   }
 
+  // Back to the panel's home view, where the added objects are listed.
+  function homeLink() {
+    return state.added.length
+      ? `<button type="button" class="text-button back" data-action="home">← Added objects (${state.added.length})</button>`
+      : '';
+  }
+
+  function goHome() {
+    state.token++;
+    $('search').value = '';
+    closeSuggest();
+    state.phase = 'idle';
+    render();
+    $('added-title').focus();
+  }
+
   function cancelSearch() {
     state.token++;
     state.phase = 'idle';
@@ -820,6 +836,7 @@
     const n = state.results.length;
     const label = `${n} ${esc(PHRASE[group.id][n === 1 ? 1 : 0])} ${n === 1 ? 'contains' : 'contain'}`;
     return `
+      ${homeLink()}
       <div class="results-head">
         <p class="results-count">${label} “${esc(state.query)}”</p>
       </div>
@@ -969,7 +986,10 @@
       buttons = '<button type="button" class="button primary block" data-action="add">Add to scene</button>';
     }
     const link = `<a class="jpl-link" href="${jpl}" target="_blank" rel="noopener">More in the JPL database<span class="visually-hidden"> (opens in a new tab)</span> ↗</a>`;
-    const back = state.fromResults ? `<button type="button" class="text-button back" data-action="back">← ${state.results.length} results for “${esc(state.query)}”</button>` : '';
+    // One level up: the results it came from, otherwise the added objects.
+    const back = state.fromResults
+      ? `<button type="button" class="text-button back" data-action="back">← ${state.results.length} ${state.results.length === 1 ? 'result' : 'results'} for “${esc(state.query)}”</button>`
+      : homeLink();
     const title = `<h3 class="card-title" tabindex="-1">${esc(o.display)}</h3>`;
 
     if (style === 'grouped') {
@@ -1206,6 +1226,8 @@
     } else if (d.action === 'explain') {
       state.explain = !state.explain;
       render();
+    } else if (d.action === 'home') {
+      goHome();
     } else if (d.action === 'back') {
       backToResults();
     } else if (d.action === 'jump') {
