@@ -242,12 +242,8 @@ button, input, select { font: inherit; color: inherit; }
 
 /* ---------- States: idle, loading, messages ---------- */
 
-.state {
-  padding: 12px;
-  border: 1px solid var(--dark-5);
-  border-radius: var(--radius);
-  background: var(--dark-7);
-}
+/* Messages and the object card sit straight on the panel: it's already their container. */
+.state { padding: 4px 0; }
 
 .state p { margin: 0 0 8px; }
 .state p:last-child { margin-bottom: 0; }
@@ -331,20 +327,22 @@ button, input, select { font: inherit; color: inherit; }
 
 .results-order { font-size: 12px; color: var(--muted); }
 
-.result-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+/* Rows without boxes: spacing separates them, and the hover background shows the clickable area.
+   The negative margin lets that background reach past the text, so names line up with the heading. */
+.result-list { list-style: none; margin: 0 -10px; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 
 .result {
   width: 100%;
   display: block;
   text-align: left;
-  padding: 7px 10px;
-  border: 1px solid var(--dark-5);
+  padding: 8px 10px;
+  border: none;
   border-radius: var(--radius);
-  background: var(--dark-7);
+  background: none;
   cursor: pointer;
 }
 
-.result:hover { border-color: var(--dark-3); background: var(--dark-6); }
+.result:hover { background: var(--dark-6); }
 
 .result-name { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-weight: 600; }
 
@@ -368,12 +366,7 @@ button, input, select { font: inherit; color: inherit; }
 
 /* ---------- Detail card ---------- */
 
-.card {
-  border: 1px solid var(--dark-5);
-  border-radius: var(--radius);
-  background: var(--dark-7);
-  padding: 12px;
-}
+.card { padding: 0; }
 
 .back { margin-bottom: 10px; display: inline-block; }
 
