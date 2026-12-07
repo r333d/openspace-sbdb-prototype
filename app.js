@@ -1107,7 +1107,6 @@
               Show
             </label>
             <button type="button" class="row-button danger" data-remove="${i}" aria-label="Remove ${name}">
-              <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M5 12h14" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>
               Remove
             </button>
           </div>
