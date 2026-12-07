@@ -303,11 +303,29 @@ button, input, select { font: inherit; color: inherit; }
 
 /* Empty panel: a small picture of what you'll get (an orbit, with a trail), what to do, and examples. */
 .empty { padding: 24px 8px 8px; text-align: center; }
-.empty-art { display: block; margin: 0 auto 12px; color: var(--blue-text); }
-.art-orbit { fill: none; stroke: var(--dark-3); stroke-width: 1.2; stroke-dasharray: 2 4; }
-.art-sun { fill: var(--yellow); opacity: 0.75; }
-.art-trail { fill: none; stroke: url(#art-fade); stroke-width: 2; stroke-linecap: round; }
-.art-rock { fill: var(--dark-0); }
+/* Drawn like OpenSpace's one other illustration (the Sky Browser's "No images in view"): flat greys,
+   white outlines, no colour. Unlike it, the rock moves once and then stays still, and not at all for
+   people who ask for less motion. */
+.empty-art { display: block; margin: 0 auto 12px; overflow: visible; }
+.art-stars { fill: #fff; }
+.art-orbit { fill: none; stroke: #fff; stroke-width: 1.5; }
+.art-sun { fill: var(--dark-4); stroke: #fff; stroke-width: 1.5; }
+.art-rays { stroke: #fff; stroke-width: 1.5; stroke-linecap: round; }
+.art-rock path { fill: var(--dark-5); stroke: #fff; stroke-width: 1.5; stroke-linejoin: round; }
+.art-rock circle { fill: none; stroke: #fff; stroke-width: 1; }
+@supports (offset-path: path("M0 0")) {
+  .art-rock {
+    transform: none;
+    offset-path: path("M10 38A50 24 0 0 1 110 38A50 24 0 0 1 10 38");
+    offset-rotate: 0deg;
+    offset-distance: 35.5%;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .art-rock { animation: art-glide 2.4s cubic-bezier(0.2, 0.7, 0.3, 1) both; }
+  }
+}
+.empty-art.played .art-rock { animation: none; }
+@keyframes art-glide { from { offset-distance: 20%; } to { offset-distance: 35.5%; } }
 .empty-title { margin: 0; font-size: var(--text-md); font-weight: 600; }
 .empty-text { margin: 4px auto 0; max-width: 290px; font-size: var(--text-sm); color: var(--muted); }
 .empty-try { margin: 18px 0 0; font-size: var(--text-xs); color: var(--muted); }

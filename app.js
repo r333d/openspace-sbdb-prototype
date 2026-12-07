@@ -716,6 +716,7 @@
     ).join('')}</div>`;
   }
 
+  let artPlayed = false; // the empty state's rock glides only the first time it's shown
   function renderResults() {
     const el = $('results');
     const q = esc(state.query);
@@ -723,20 +724,27 @@
     const where = group && group.id !== 'all' ? esc(PHRASE[group.id][0]) : 'all 1.4 million objects';
     switch (state.phase) {
       case 'idle':
+        // The rock glides once per visit; later redraws show it still.
         el.innerHTML = state.added.length ? '' : `
           <div class="empty">
-            <svg class="empty-art" viewBox="0 0 96 64" width="96" height="64" aria-hidden="true">
-              <defs><linearGradient id="art-fade" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="currentColor" stop-opacity="0"/><stop offset="1" stop-color="currentColor"/></linearGradient></defs>
-              <ellipse cx="48" cy="34" rx="40" ry="20" class="art-orbit"/>
-              <circle cx="48" cy="34" r="4" class="art-sun"/>
-              <path d="M13.4 24A40 20 0 0 1 58.4 14.7" class="art-trail"/>
-              <path d="M60.5 15.5c.6-3 3.6-4.6 6.4-3.9 2.9.7 4.4 3.6 3.5 6.3-.9 2.8-3.9 4-6.6 3.3-2.4-.6-3.8-3.2-3.3-5.7z" class="art-rock"/>
+            <svg class="empty-art${artPlayed ? ' played' : ''}" viewBox="0 0 120 72" width="120" height="72" aria-hidden="true">
+              <g class="art-stars"><circle cx="9" cy="10" r="1.2"/><circle cx="112" cy="9" r="1.6"/><circle cx="104" cy="66" r="1.2"/></g>
+              <ellipse cx="60" cy="38" rx="50" ry="24" class="art-orbit"/>
+              <circle cx="60" cy="38" r="7" class="art-sun"/>
+              <g class="art-rays"><line x1="70.0" y1="38.0" x2="73.0" y2="38.0"/><line x1="67.1" y1="45.1" x2="69.2" y2="47.2"/><line x1="60.0" y1="48.0" x2="60.0" y2="51.0"/><line x1="52.9" y1="45.1" x2="50.8" y2="47.2"/><line x1="50.0" y1="38.0" x2="47.0" y2="38.0"/><line x1="52.9" y1="30.9" x2="50.8" y2="28.8"/><line x1="60.0" y1="28.0" x2="60.0" y2="25.0"/><line x1="67.1" y1="30.9" x2="69.2" y2="28.8"/></g>
+              <g class="art-rock" transform="translate(85 17.2)">
+                <g transform="rotate(-12)">
+                  <path d="M-9-1C-9.5-5-5-7.5-.5-6.8 2-6.5 3.5-7.6 6-6.6 9-5.3 10-1.8 8.8 1.4 7.6 4.6 4.2 6.6.3 6.4-2.5 6.3-4 7.2-6.4 6-8.8 4.8-8.7 2-9-1Z"/>
+                  <circle cx="-3" cy="-1.5" r="2"/><circle cx="3.8" cy="2" r="1.2"/>
+                </g>
+              </g>
             </svg>
             <p class="empty-title">Add asteroids and comets</p>
             <p class="empty-text">Search NASA/JPL's 1.4 million by name or designation. Each one appears in the view with its orbit.</p>
             <p class="empty-try">Try one:</p>
             ${chipsHtml()}
           </div>`;
+        if (!state.added.length) artPlayed = true;
         break;
       case 'lookup':
         el.innerHTML = `
