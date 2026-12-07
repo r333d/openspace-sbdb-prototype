@@ -1,4 +1,5 @@
-/* Colours follow Mantine's dark theme, which the OpenSpace web GUI uses. */
+/* Colours follow Mantine's dark theme, which the OpenSpace web GUI uses, with one change: the blue is
+   Mantine's blue 8, not 6, so white text on blue buttons is readable (5.0:1 instead of 3.6:1). */
 :root {
   --dark-0: #c9c9c9;
   --dark-1: #b8b8b8;
@@ -10,8 +11,8 @@
   --dark-7: #242424;
   --dark-8: #1f1f1f;
   --dark-9: #141414;
-  --blue: #228be6;
-  --blue-hover: #1c7ed6;
+  --blue: #1971c2;
+  --blue-hover: #1864ab;
   --blue-light: rgba(34, 139, 230, 0.15);
   --blue-text: #74c0fc;
   --red: #fa5252;
@@ -185,6 +186,7 @@ button, input, select { font: inherit; color: inherit; }
 /* ---------- Search ---------- */
 
 .search-row { display: flex; gap: 6px; }
+.search-button { flex-shrink: 0; padding: 0 12px; }
 
 .input-wrap { position: relative; flex: 1; }
 
@@ -438,9 +440,46 @@ button, input, select { font: inherit; color: inherit; }
 
 .added-row {
   display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 0;
+  border-top: 1px solid var(--dark-6);
+}
+
+.added-row:first-child { border-top: none; padding-top: 2px; }
+
+.added-row.is-hidden .added-name strong { color: var(--muted); }
+
+.added-actions { display: flex; align-items: center; gap: 4px; }
+
+.row-button {
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 4px 0;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--dark-4);
+  border-radius: var(--radius);
+  background: var(--dark-6);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.row-button:hover { background: var(--dark-5); }
+
+/* Remove sits apart from the everyday actions, and quieter. */
+.row-button.danger { margin-left: auto; color: var(--red); background: transparent; border-color: transparent; }
+.row-button.danger:hover { background: var(--red-light); }
+
+.row-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  font-size: 13px;
+  cursor: pointer;
 }
 
 .added-name {
@@ -717,7 +756,7 @@ button, input, select { font: inherit; color: inherit; }
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--dark-2);
+  color: var(--muted); /* dark-2 was 4.3:1 on the panel, under the 4.5:1 small text needs */
 }
 
 /* Grouped: facts under headings, values bold. */

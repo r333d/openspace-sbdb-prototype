@@ -525,6 +525,17 @@
 
   function drawSketch() {
     window.Sketch.draw($('sketch'), state);
+    describeSketch();
+  }
+
+  // The view in words, for screen readers: the date, the focus, and what's drawn.
+  function describeSketch() {
+    const shown = state.added.filter((x) => x.visible)
+      .map((x) => x.obj.display + (x.fromEarth ? ' (its path seen from Earth)' : ''));
+    const text = `Sketch of the 3D view on ${fmtDay(state.time)}, centred on ${state.focus}. ` +
+      (shown.length ? `Showing ${shown.join(', ')}.` : 'No objects shown yet.');
+    const c = $('sketch');
+    if (c.getAttribute('aria-label') !== text) c.setAttribute('aria-label', text);
   }
 
   // ---------- Time ----------
@@ -590,7 +601,7 @@
     const d = jdToDate(state.time);
     $('time-value').textContent = d.toUTCString();
     const rateText = $('time-rate').selectedOptions[0].textContent;
-    $('time-hint').textContent = state.playing ? rateText : 'Paused';
+    $('time-hint').textContent = `Time · ${state.playing ? rateText : 'paused'}`;
     $('time-readout').textContent = `${fmtDay(state.time)}, ${d.toISOString().slice(11, 16)} UTC`;
     $('time-play').textContent = state.playing ? 'Pause' : 'Play';
     $('time-play').setAttribute('aria-pressed', String(state.playing));
@@ -993,22 +1004,36 @@
       el.innerHTML = '<p class="added-empty">Nothing added yet. Objects you add appear here and in the Scene panel.</p>';
       return;
     }
+    // Unlike OpenSpace's shared Scene row (icons only), every control says what it does: these are used
+    // now and then, so a word beats an icon you have to relearn. Remove sits apart, at the far end.
     el.innerHTML = state.added.map((x, i) => {
       const o = x.obj;
+      const name = esc(o.display);
       const focused = state.focus === o.display;
+      const notes = [groupPhrase(o)];
+      if (x.fromEarth) notes.push('seen from Earth');
+      if (focused) notes.push('in focus');
+      if (!x.visible) notes.push('hidden');
       return `
-        <div class="added-row">
-          <button type="button" class="icon-button small danger" data-remove="${i}" aria-label="Remove ${esc(o.display)}" title="Remove">
-            <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M5 12h14" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>
-          </button>
+        <div class="added-row${x.visible ? '' : ' is-hidden'}" role="group" aria-label="${name}">
           <button type="button" class="added-name" data-open="${i}">
-            <strong>${esc(o.display)}</strong>
-            <span>${esc(groupPhrase(o))}${x.fromEarth ? ' · seen from Earth' : ''}${focused ? ' · in focus' : ''}</span>
+            <strong>${name}</strong>
+            <span>${esc(notes.join(' · '))}</span>
           </button>
-          <button type="button" class="icon-button small ${focused ? 'is-focused' : ''}" data-fly="${i}" aria-label="Fly to ${esc(o.display)}" title="Fly to">
-            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4" stroke="currentColor" stroke-width="2"/></svg>
-          </button>
-          <input type="checkbox" class="check" data-visible="${i}" ${x.visible ? 'checked' : ''} aria-label="Show ${esc(o.display)}" title="Show or hide">
+          <div class="added-actions">
+            <button type="button" class="row-button ${focused ? 'is-focused' : ''}" data-fly="${i}" aria-label="Fly to ${name}">
+              <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4" stroke="currentColor" stroke-width="2"/></svg>
+              Fly to
+            </button>
+            <label class="row-check">
+              <input type="checkbox" class="check" data-visible="${i}" ${x.visible ? 'checked' : ''} aria-label="Show ${name}">
+              Show
+            </label>
+            <button type="button" class="row-button danger" data-remove="${i}" aria-label="Remove ${name}">
+              <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M5 12h14" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>
+              Remove
+            </button>
+          </div>
         </div>`;
     }).join('');
   }
@@ -1024,7 +1049,14 @@
     if (actionLabel) t.querySelector('button').addEventListener('click', () => { action(); close(); });
     box.appendChild(t);
     while (box.children.length > 3) box.firstChild.remove();
-    setTimeout(close, 7000);
+    // Stay while the pointer or the keyboard is on it, so Undo can't vanish mid-reach.
+    let timer = setTimeout(close, 7000);
+    const hold = () => clearTimeout(timer);
+    const resume = () => { clearTimeout(timer); timer = setTimeout(close, 4000); };
+    t.addEventListener('mouseenter', hold);
+    t.addEventListener('mouseleave', resume);
+    t.addEventListener('focusin', hold);
+    t.addEventListener('focusout', resume);
   }
 
   function announce(text) {
@@ -1149,7 +1181,23 @@
       render();
       if (state.focus === 'Sun') moveCamera();
     }
+    restoreFocus(t, d);
   });
+
+  // Rendering replaces the panel's HTML, which drops keyboard focus to the page. Put it back on the
+  // same control, or the nearest sensible one (OpenSpace's open issue #3116 is the same problem).
+  function restoreFocus(t, d) {
+    if (document.body.contains(t) || (document.activeElement && document.activeElement !== document.body)) return;
+    let sel = null;
+    if (d.fly !== undefined) sel = `[data-fly="${d.fly}"]`;
+    else if (d.visible !== undefined) sel = `[data-visible="${d.visible}"]`;
+    else if (d.remove !== undefined) sel = state.added.length ? `[data-open="${Math.min(+d.remove, state.added.length - 1)}"]` : '#added-title';
+    else if (d.action === 'remove') sel = '[data-action="add"]';
+    else if (d.action === 'add') sel = '[data-action="fly"]';
+    else if (d.action) sel = `[data-action="${d.action}"]`;
+    const el = sel && document.querySelector(sel);
+    if (el) el.focus();
+  }
 
   document.querySelector('.panel').addEventListener('change', (e) => {
     const act = e.target.dataset.action;
