@@ -237,13 +237,6 @@
   }
 
   // Same shape on every row: measured sizes say "across", estimates say "about".
-  function sizeShort(o) {
-    if (o.D) return `${fmtLength(o.D)} across`;
-    const km = sizeKm(o);
-    if (km === null) return 'size unknown';
-    return `about ${fmtLength(km).replace(/^(\d+)\.\d/, '$1')}`;
-  }
-
   function sizeLong(o) {
     if (o.D) return { text: `${fmtLength(o.D)} across`, note: 'Measured' };
     if (o.H !== null) {
@@ -291,14 +284,32 @@
     return { text: `${c.au < 1 ? c.au.toFixed(2) : c.au.toFixed(1)} AU`, short: million(km), note: million(km) };
   }
 
+  // Rows are short: the name with its group, then each value with a few words and the card's icon.
+  // "~" marks an estimate.
+  function groupShort(o) {
+    return { 'Near-Earth asteroid': 'Near-Earth', 'Main-belt asteroid': 'Main belt', 'Mars-crossing asteroid': 'Mars-crossing' }[groupPhrase(o)] || groupPhrase(o);
+  }
+
+  function rowFact(icon, value, words, hidden = '') {
+    return `<span class="row-fact">${FACT_ICONS[icon]}<span>${esc(value)} ${esc(words)}${hidden ? `<span class="visually-hidden">${esc(hidden)}</span>` : ''}</span></span>`;
+  }
+
+  function rowSize(o) {
+    if (o.D) return rowFact('size', fmtLength(o.D), 'across');
+    const km = sizeKm(o);
+    return km === null ? '' : rowFact('size', `~${fmtLength(km).replace(/^(\d+)\.\d/, '$1')}`, 'across', ', estimated');
+  }
+
   // When the list is sorted by closeness, each row says how close, so the order explains itself.
+  // Same format as the card.
   function rowNear(o) {
     const s = currentSort();
     if (!isPlanet(s)) return '';
-    const n = nearestLine(o, s);
-    if (!n) return `<span class="result-near">Distance to ${s}'s orbit unknown</span>`;
-    // Rows use km only; the card adds AU and Moon distances.
-    return `<span class="result-near">Passes ${esc(n.short)} from ${s}'s orbit</span>`;
+    const c = closeness(o, s);
+    if (!c) return rowFact('close', 'Unknown distance', `from ${s}'s orbit`);
+    return c.exact
+      ? rowFact('close', fmtDist(c.au), `from ${s}'s orbit`)
+      : rowFact('close', `~${nearestLine(o, s).text.replace(/^About /, '')}`, `from ${s}'s orbit`, ', estimated');
   }
 
   function sortRows(rows) {
@@ -778,8 +789,8 @@
           <dt>Main belt</dt><dd>Between Mars and Jupiter, where most asteroids are.</dd>
           <dt>Jupiter trojan</dt><dd>Shares Jupiter's orbit, ahead of or behind it.</dd>
           <dt>Comet</dt><dd>Icy; grows a tail near the Sun.</dd>
-          <dt>“about 4 km”</dt><dd>Estimated from how bright it is. Measured sizes say “across”.</dd>
-          <dt>Passes … from ${planet} orbit</dt><dd>How close the object's path comes to ${planet} path. Sorting follows where the camera is; change it with Sort.${['Earth', 'Jupiter'].includes(nearPlanet()) ? '' : ' JPL gives this for Earth and Jupiter only, so here it is estimated from both orbits.'}</dd>
+          <dt class="explain-icon">${FACT_ICONS.size} Size</dt><dd>Distance across. “~” means estimated from how bright it is: most small objects have no measured size.</dd>
+          <dt class="explain-icon">${FACT_ICONS.close} Closest to ${planet} orbit</dt><dd>How close the object's path comes to ${planet} path. Sorting follows where the camera is; change it with Sort.${['Earth', 'Jupiter'].includes(nearPlanet()) ? '' : ' JPL gives this for Earth and Jupiter only, so here it is estimated from both orbits.'}</dd>
         </dl>
       </div>`;
   }
@@ -807,11 +818,13 @@
         ${rows.map((o) => `
           <li>
             <button type="button" class="result" data-result="${esc(o.id)}">
-              <span class="result-name">${esc(o.display)}
-                ${isAdded(o) ? '<span class="badge badge-added">Added</span>' : ''}
+              <span class="result-top">
+                <span class="result-name">${esc(o.display)}
+                  ${isAdded(o) ? '<span class="badge badge-added">Added</span>' : ''}
+                </span>
+                <span class="result-group">${esc(groupShort(o))}</span>
               </span>
-              <span class="result-meta">${esc(groupPhrase(o))} · ${esc(sizeShort(o))}</span>
-              ${rowNear(o)}
+              <span class="result-facts">${rowSize(o)}${rowNear(o)}</span>
             </button>
           </li>`).join('')}
       </ul>
