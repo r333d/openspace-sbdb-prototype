@@ -776,6 +776,15 @@ button, input, select { font: inherit; color: inherit; }
 .path-status .button { margin-top: 8px; }
 .legend-solid, .legend-dotted { display: inline-block; width: 18px; height: 0; margin: 0 3px 3px 0; vertical-align: middle; border-top: 2px solid rgb(51, 204, 115); }
 .legend-dotted { border-top-style: dashed; opacity: 0.8; }
+.legend-gap { margin-left: 10px; }
+.path-status .help + .help { margin-top: 4px; }
+/* "Why?": a quiet disclosure for the reason behind a short line. */
+.why { margin-top: 4px; font-size: var(--text-sm); color: var(--muted); }
+.why summary { display: inline-flex; align-items: center; gap: 6px; color: var(--blue-text); cursor: pointer; list-style: none; }
+.why summary::-webkit-details-marker { display: none; }
+.why summary::after { content: ""; width: 5px; height: 5px; margin-top: -2px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); }
+.why[open] summary::after { margin-top: 2px; transform: rotate(-135deg); }
+.why p { margin: 4px 0 0; }
 
 /* ---------- Card layouts to compare ---------- */
 

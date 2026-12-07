@@ -122,6 +122,7 @@
     playing: false,
     rate: 30.44, // days per second
     cardStyle: 'summary', // table | grouped | summary: the card layouts to compare
+    whyOpen: false, // "Why?" under the path seen from Earth, kept open once opened
     suggestOpen: false,
     suggestIndex: -1, // the highlighted item in the dropdown; -1 for none
     recent: loadRecent(),
@@ -625,7 +626,7 @@
         const item = state.added.find((x) => x.obj.id === state.detail.id);
         if (item) {
           const html = pathStatusHtml(state.detail, item);
-          if (el.innerHTML !== html) el.innerHTML = html;
+          if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
         }
       }
     }
@@ -900,18 +901,21 @@
     const d = window.Sketch.distanceFromEarth(o, t);
     const list = approachesOf(o);
     const here = list.find((a) => Math.abs(a.jd - t) < 0.5);
+    // Short lines on screen; the reason behind "approximate" or "off" is one click away, under "Why?".
+    const why = (text) => `<details class="why" data-why ${state.whyOpen ? 'open' : ''}><summary>Why?</summary><p>${esc(text)}</p></details>`;
+    const PULL = "The sketch draws a simple orbit around the Sun, without the pull of Earth and the other planets.";
     let html;
     if (here) {
-      html = `<p class="help">Closest to Earth on this date, by JPL's full calculation: ${esc(fmtDist(here.dist))}.`;
-      // The sketch leaves out the planets' pull; say so when it disagrees with JPL.
+      html = `<p class="help">Closest pass: ${esc(fmtDist(here.dist))} from Earth.</p>`;
+      // Say so when the sketch's orbit disagrees with JPL's full calculation.
       if (Math.abs(d - here.dist) > Math.max(0.01, 2 * ((here.max ?? here.dist) - (here.min ?? here.dist)))) {
-        html += ` The sketch's simpler orbit, without the planets' pull, puts it ${esc(fmtDist(d))} away, so near this pass the drawn path isn't reliable.`;
+        html += `<p class="help">The drawn path is off near this pass.</p>${why(`${PULL} JPL's figure includes that pull; the sketch puts it ${fmtDist(d)} away.`)}`;
       }
-      html += '</p>';
     } else if (d < 0.1) {
-      html = `<p class="help">${esc(fmtDist(d))} from Earth on this date. <span class="legend-solid"></span>Solid: when telescopes saw it. <span class="legend-dotted"></span>Dotted: before or after. Approximate: Earth's pull isn't included.</p>`;
+      html = `<p class="help">${esc(fmtDist(d))} from Earth on this date.</p>
+        <p class="help"><span class="legend-solid"></span>Observed <span class="legend-dotted legend-gap"></span>Estimated. Both approximate.</p>${why(`${PULL} Near Earth, that makes the path approximate. Solid is when telescopes saw it; dotted is before or after.`)}`;
     } else {
-      html = `<p class="help">Far from Earth on this date: ${esc(fmtDist(d))}. Seen from here, its path is a wide loop.</p>`;
+      html = `<p class="help">${esc(fmtDist(d))} from Earth on this date, so its path is a wide loop.</p>`;
     }
     // A way to a close pass: the next one after this date, or the last one if none is left.
     const next = list.find((a) => a.jd > t + 0.5) || null;
@@ -919,7 +923,7 @@
     if (pass) {
       const word = next ? 'next' : 'last';
       if (pass.jd < JD_MIN || pass.jd > JD_MAX) {
-        html += `<p class="help">Its ${word} close pass, ${esc(fmtDay(pass.jd))}, is outside the years this sketch can show (1800–2050).</p>`;
+        html += `<p class="help">${word === 'next' ? 'Next' : 'Last'} close pass: ${esc(fmtDay(pass.jd))}, outside the years this sketch shows (1800–2050).</p>`;
       } else {
         html += `<button type="button" class="button" data-action="jump" data-jd="${pass.jd}">Go to its ${word} close pass, ${esc(fmtDay(pass.jd))}</button>`;
       }
@@ -1276,6 +1280,11 @@
     const el = sel && document.querySelector(sel);
     if (el) el.focus();
   }
+
+  // "Why?" under the path stays as the user left it when the status redraws ('toggle' doesn't bubble).
+  document.querySelector('.panel').addEventListener('toggle', (e) => {
+    if (e.target.matches('[data-why]')) state.whyOpen = e.target.open;
+  }, true);
 
   document.querySelector('.panel').addEventListener('change', (e) => {
     const act = e.target.dataset.action;
