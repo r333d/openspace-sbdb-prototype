@@ -839,7 +839,7 @@
             ${sortOptions().map((k) => `<option value="${k}" ${k === currentSort() ? 'selected' : ''}>${esc(sortLabel(k))}</option>`).join('')}
           </select>
         </label>
-        <button type="button" class="text-button" data-action="explain" aria-expanded="${state.explain}" aria-controls="explain">What do these mean?</button>
+        <button type="button" class="disclosure" data-action="explain" aria-expanded="${state.explain}" aria-controls="explain">What do these mean?</button>
       </div>
       ${state.explain ? explainHtml() : ''}
       <ul class="result-list">
@@ -933,9 +933,8 @@
     const pathSection = added && passesNearEarth(o) ? `
       <div class="toggle-field">
         <h4 class="card-section">In the view</h4>
-        <label class="switch">
-          <input type="checkbox" role="switch" data-action="from-earth" ${item.fromEarth ? 'checked' : ''} aria-describedby="path-status">
-          <span class="switch-track" aria-hidden="true"></span>
+        <label class="checkbox-field">
+          <input type="checkbox" class="check" data-action="from-earth" ${item.fromEarth ? 'checked' : ''} aria-describedby="path-status">
           <span>Show its path as seen from Earth</span>
         </label>
         ${item.fromEarth ? `

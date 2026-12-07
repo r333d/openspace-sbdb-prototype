@@ -1,5 +1,5 @@
-/* Colours follow Mantine's dark theme, which the OpenSpace web GUI uses, with one change: the blue is
-   Mantine's blue 8, not 6, so white text on blue buttons is readable (5.0:1 instead of 3.6:1). */
+/* Colours follow Mantine's dark theme, which the OpenSpace web GUI uses. --blue is the filled blue Mantine's
+   dark theme already uses (blue 8). */
 :root {
   --dark-0: #c9c9c9;
   --dark-1: #b8b8b8;
@@ -682,17 +682,10 @@ button, input, select { font: inherit; color: inherit; }
 }
 .time-field input { padding: 0 8px; }
 
-.explain {
-  margin: 0 0 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--dark-5);
-  border-radius: var(--radius);
-  background: var(--dark-7);
-  font-size: var(--text-sm);
-}
+.explain { margin: 0 0 12px; padding-bottom: 12px; border-bottom: 1px solid var(--dark-5); font-size: var(--text-sm); }
 
 /* Term above its meaning, like labels above fields. Values carry the icon they have in the rows. */
-.explain-head { margin: 0 0 6px; font-size: var(--text-xs); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.explain-head { margin: 0 0 6px; font-size: var(--text-xs); font-weight: 400; color: var(--muted); } /* like the labels above values */
 .explain-head:not(:first-child) { margin-top: 12px; }
 .explain dl { margin: 0; display: flex; flex-direction: column; gap: 6px; }
 .explain dt { font-weight: 600; }
@@ -702,37 +695,12 @@ button, input, select { font: inherit; color: inherit; }
 
 .scope-note { margin: 0 0 8px; font-size: var(--text-xs); color: var(--muted); }
 
-/* ---------- Card: path seen from Earth (a Mantine-like switch) ---------- */
+/* ---------- Card: path seen from Earth (a checkbox, as OpenSpace uses for every on/off setting) ---------- */
 
 .toggle-field { margin: 0 0 12px; border-top: 1px solid var(--dark-5); padding-top: 10px; }
-.toggle-field .help { margin: 4px 0 0 46px; }
+.toggle-field .help { margin: 4px 0 0 26px; }
 
-.switch { display: flex; align-items: center; gap: 10px; cursor: pointer; font-size: var(--text-sm); }
-.switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-.switch-track {
-  position: relative;
-  flex-shrink: 0;
-  width: 36px;
-  height: 20px;
-  border-radius: 10px;
-  background: var(--dark-4);
-  transition: background 0.15s;
-}
-.switch-track::after {
-  content: '';
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: #fff;
-  transition: transform 0.15s;
-}
-.switch input:checked + .switch-track { background: var(--blue); }
-.switch input:checked + .switch-track::after { transform: translateX(16px); }
-.switch input:focus-visible + .switch-track { outline: 2px solid var(--blue-text); outline-offset: 2px; }
-@media (prefers-reduced-motion: reduce) { .switch-track, .switch-track::after { transition: none; } }
+.checkbox-field { display: flex; align-items: center; gap: 10px; cursor: pointer; font-size: var(--text-sm); }
 
 .suggest-head { display: flex; justify-content: space-between; align-items: baseline; margin: 0; padding: 6px 8px 2px; font-size: var(--text-xs); color: var(--muted); }
 .suggest [role="group"] + [role="group"] { margin-top: 4px; border-top: 1px solid var(--dark-4); padding-top: 4px; }
@@ -776,7 +744,7 @@ button, input, select { font: inherit; color: inherit; }
 .time-panel .help.at-limit { color: var(--yellow); }
 
 /* Path seen from Earth: length, status and the jump to a close pass. */
-.path-length { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin: 10px 0 0 46px; font-size: var(--text-xs); color: var(--muted); }
+.path-length { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin: 10px 0 0 26px; font-size: var(--text-xs); color: var(--muted); }
 .path-length select {
   height: 30px;
   border: 1px solid var(--dark-4);
@@ -786,32 +754,25 @@ button, input, select { font: inherit; color: inherit; }
   font: inherit;
   font-size: var(--text-sm);
 }
-.path-status { margin: 6px 0 0 46px; }
+.path-status { margin: 6px 0 0 26px; }
 .path-status .help { margin: 0; }
 .path-status .button { margin-top: 8px; }
-.legend-solid, .legend-dotted { display: inline-block; width: 18px; height: 0; margin: 0 3px 3px 0; vertical-align: middle; border-top: 2px solid rgb(51, 204, 115); }
+.legend-solid, .legend-dotted { display: inline-block; width: 18px; height: 0; margin: 0 3px 3px 0; vertical-align: middle; border-top: 2px solid var(--green); }
 .legend-dotted { border-top-style: dashed; opacity: 0.8; }
 .legend-gap { margin-left: 10px; }
 .path-status .help + .help { margin-top: 4px; }
-/* "Why?": a quiet disclosure for the reason behind a short line. */
+/* One expand style for "Why?" and "What do these mean?": blue words and a chevron, opening in place, unboxed. */
 .why { margin-top: 4px; font-size: var(--text-sm); color: var(--muted); }
-.why summary { display: inline-flex; align-items: center; gap: 6px; color: var(--blue-text); cursor: pointer; list-style: none; }
+.why summary, .disclosure { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; font-size: var(--text-sm); color: var(--blue-text); cursor: pointer; list-style: none; }
 .why summary::-webkit-details-marker { display: none; }
-.why summary::after { content: ""; width: 5px; height: 5px; margin-top: -2px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); }
-.why[open] summary::after { margin-top: 2px; transform: rotate(-135deg); }
+.why summary::after, .disclosure::after { content: ""; width: 5px; height: 5px; margin-top: -2px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); }
+.why[open] summary::after, .disclosure[aria-expanded="true"]::after { margin-top: 2px; transform: rotate(-135deg); }
 .why p { margin: 4px 0 0; }
 
 /* ---------- Object card ---------- */
 
 .card-type { margin: 2px 0 0; font-size: var(--text-sm); color: var(--dark-0); }
-.card-section {
-  margin: 14px 0 6px;
-  font-size: var(--text-xs);
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--muted); /* dark-2 was 4.3:1 on the panel, under the 4.5:1 small text needs */
-}
+.card-section { margin: 14px 0 6px; font-size: var(--text-sm); font-weight: 600; color: var(--dark-0); } /* sentence case, never uppercase */
 
 .card-summary .card-sub { margin: 2px 0 0; font-size: var(--text-xs); }
 .fact-list { list-style: none; margin: 12px 0 14px; padding: 0; display: flex; flex-direction: column; gap: 10px; }
