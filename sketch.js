@@ -51,12 +51,12 @@
   function certainty(o, jd) {
     if (o.firstObs == null || o.lastObs == null) return null; // unknown: drawn as before
     const outside = jd < o.firstObs ? o.firstObs - jd : jd > o.lastObs ? jd - o.lastObs : 0;
-    return outside === 0 ? 1 : Math.max(0.25, 0.7 - outside / (5 * 365));
+    return outside === 0 ? 1 : Math.max(0.45, 0.8 - outside / (5 * 365));
   }
 
   // A trail that fades behind the object, like OpenSpace's trails. pts: [[px, py, jd], …], oldest first.
   // Solid where the object was observed, dotted where its path is estimated.
-  function drawTrail(ctx, o, pts, focused, floor = 0.08) {
+  function drawTrail(ctx, o, pts, focused, floor = 0.15) {
     const n = pts.length - 1;
     let dash = 0; // keeps the dotted pattern continuous from segment to segment
     ctx.lineWidth = focused ? 2.5 : 1.8;
@@ -84,7 +84,7 @@
     for (let k = 1; k < pts.length; k++) {
       const jd = (pts[k - 1][2] + pts[k][2]) / 2;
       const c = certainty(o, jd);
-      const alpha = (jd <= T ? 0.9 : 0.35) * (c === null ? 1 : c);
+      const alpha = (jd <= T ? 0.9 : 0.45) * (c === null ? 1 : c);
       ctx.strokeStyle = `rgba(${TRAIL},${alpha})`;
       ctx.setLineDash(c !== null && c < 1 ? [4, 4] : []);
       ctx.lineDashOffset = -dash;
@@ -199,7 +199,7 @@
         });
       }
       // The path seen from Earth fades less, so its whole loop reads, and says where it starts.
-      if (!O.passingThrough(o)) drawTrail(ctx, o, pts, focused, x.fromEarth ? 0.3 : 0.08);
+      if (!O.passingThrough(o)) drawTrail(ctx, o, pts, focused, x.fromEarth ? 0.45 : 0.15);
       const pos = pts[pts.length - 1];
       if (x.fromEarth) {
         ctx.fillStyle = 'rgba(255,255,255,0.5)';
