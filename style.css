@@ -186,7 +186,6 @@ button, input, select { font: inherit; color: inherit; }
 /* ---------- Search ---------- */
 
 .search-row { display: flex; gap: 6px; }
-.search-button { flex-shrink: 0; padding: 0 12px; }
 
 .input-wrap { position: relative; flex: 1; }
 

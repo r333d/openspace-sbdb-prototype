@@ -40,7 +40,7 @@ Click the date in the toolbar to open a Time panel like OpenSpace's: play forwar
 - **Say where the data runs out.** The card shows when telescopes saw the object ("Observed: 19 Aug – 21 Nov 2026, 94 days"). The path is solid over those dates and dotted before and after, fading further out. Under the switch, the card says how far the object is from Earth on the current date. When it's far, it offers JPL's next close pass (within 0.05 AU) as a jump. At a close pass, it gives JPL's distance, and when the sketch's simpler orbit disagrees, it says the drawn path isn't reliable there. A pass outside the years the sketch can show (1800–2050) is named, not offered.
 - **One row per added object**, standing for both scene nodes (position and trail), with "Fly to", "Show" and "Remove" written out. OpenSpace's shared Scene row uses icons alone, which most people use only now and then, so they relearn them each time. Remove sits apart at the far end, away from the everyday actions.
 - **Small accessibility fixes, even where they differ from the rest of OpenSpace.** They answer problems found while trying OpenSpace and in its open accessibility issues:
-  - The Search button says "Search", which also tells people that typing alone doesn't start one.
+  - Icons alone stay where the meaning is universal: the search magnifier and × to close.
   - The toolbar's time item says "Time", as the focus item says "Focus", instead of showing only a date.
   - Keyboard focus stays on the control you used, or moves to the nearest one after removing (OpenSpace#3116 is the same problem).
   - The blue is one shade darker than Mantine's default, so white text on blue buttons is readable (5.0:1 instead of 3.6:1). Small grey headings are lighter for the same reason.
