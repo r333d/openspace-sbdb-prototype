@@ -250,6 +250,8 @@ button, input, select { font: inherit; color: inherit; }
 
 .state-title { font-weight: 600; }
 
+.state-actions { margin-top: 12px; }
+
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 
 .chip {

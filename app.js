@@ -749,7 +749,7 @@
               </div>
             </div>
             ${slow ? `<div class="progress" aria-hidden="true"><span></span></div>
-            <p style="margin-top:10px"><button type="button" class="text-button" data-action="cancel">Cancel</button></p>` : ''}
+            <p class="state-actions"><button type="button" class="button" data-action="cancel">Cancel search</button></p>` : ''}
           </div>`;
         break;
       }
