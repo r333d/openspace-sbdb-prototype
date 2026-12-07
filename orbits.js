@@ -97,9 +97,47 @@
     return E;
   }
 
+  // Mean motion in degrees per day, from the size of the orbit (Gauss's constant, in degrees).
+  const meanMotion = (a) => 0.9856076686 / Math.pow(Math.abs(a), 1.5);
+  const passingThrough = (o) => o.e > 1 && o.a < 0;
+
+  // For an object passing through (a hyperbola): position for hyperbolic anomaly H.
+  function hyperbolaPoint(o) {
+    const i = o.i * RAD, om = o.om * RAD, w = o.w * RAD;
+    const ci = Math.cos(i), si = Math.sin(i), co = Math.cos(om), so = Math.sin(om), cw = Math.cos(w), sw = Math.sin(w);
+    const px = [co * cw - so * sw * ci, so * cw + co * sw * ci, sw * si];
+    const py = [-co * sw - so * cw * ci, -so * sw + co * cw * ci, cw * si];
+    const A = Math.abs(o.a), b = A * Math.sqrt(o.e * o.e - 1);
+    return (H) => {
+      const x = A * (o.e - Math.cosh(H));
+      const y = b * Math.sinh(H);
+      return [px[0] * x + py[0] * y, px[1] * x + py[1] * y, px[2] * x + py[2] * y];
+    };
+  }
+
+  function solveHyperbolic(M, e) {
+    let H = Math.asinh(M / e);
+    for (let k = 0; k < 60; k++) {
+      const d = (e * Math.sinh(H) - H - M) / (e * Math.cosh(H) - 1);
+      H -= d;
+      if (Math.abs(d) < 1e-12) break;
+    }
+    return H;
+  }
+
+  // When an object is closest to the Sun: for one passing through, its only time.
+  function perihelionTime(o) {
+    return o.epoch - o.ma / meanMotion(o.a);
+  }
+
   // Where an object is on a Julian date: [x, y, z] in AU, ecliptic coordinates.
   const fnCache = new WeakMap();
   function position(o, jd) {
+    if (passingThrough(o)) {
+      if (!fnCache.has(o)) fnCache.set(o, hyperbolaPoint(o));
+      const M = (o.ma + meanMotion(o.a) * (jd - o.epoch)) * RAD;
+      return fnCache.get(o)(solveHyperbolic(M, o.e));
+    }
     if (!fnCache.has(o)) fnCache.set(o, orbitPoint(o));
     const M = (o.ma + (360 / o.per) * (jd - o.epoch)) * RAD;
     return fnCache.get(o)(solveKepler(((M % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI), o.e));
@@ -127,7 +165,7 @@
     return out;
   }
 
-  const api = { moid, position, planetPosition, planetOrbit, relativePath, PLANETS: Object.keys(PLANET_ORBITS) };
+  const api = { moid, position, planetPosition, planetOrbit, relativePath, passingThrough, perihelionTime, PLANETS: Object.keys(PLANET_ORBITS) };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Orbits = api;
 })(typeof window !== 'undefined' ? window : globalThis);

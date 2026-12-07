@@ -746,3 +746,6 @@ button, input, select { font: inherit; color: inherit; }
 .card-summary .toggle-field .card-section { margin-top: 10px; }
 .card-fine { margin: 14px 0 0; padding-top: 10px; border-top: 1px solid var(--dark-5); font-size: 12px; line-height: 1.5; color: var(--muted); }
 .card-fine .jpl-link { margin-top: 0; font-size: 12px; }
+
+.action-help { margin: 0 0 8px; }
+.button.visit { margin-top: 6px; }

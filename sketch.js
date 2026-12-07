@@ -76,6 +76,27 @@
     ctx.setLineDash([]);
   }
 
+  // A path through the Solar System, for objects passing through once: two years either side of
+  // its closest approach to the Sun. Brighter where it has been, fainter ahead of it.
+  function drawPassage(ctx, o, pts, focused) {
+    let dash = 0;
+    ctx.lineWidth = focused ? 2.5 : 1.8;
+    for (let k = 1; k < pts.length; k++) {
+      const jd = (pts[k - 1][2] + pts[k][2]) / 2;
+      const c = certainty(o, jd);
+      const alpha = (jd <= T ? 0.9 : 0.35) * (c === null ? 1 : c);
+      ctx.strokeStyle = `rgba(${TRAIL},${alpha})`;
+      ctx.setLineDash(c !== null && c < 1 ? [4, 4] : []);
+      ctx.lineDashOffset = -dash;
+      ctx.beginPath();
+      ctx.moveTo(pts[k - 1][0], pts[k - 1][1]);
+      ctx.lineTo(pts[k][0], pts[k][1]);
+      ctx.stroke();
+      dash += Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]);
+    }
+    ctx.setLineDash([]);
+  }
+
   const AGO = { 30: 'A month ago', 365: 'A year ago', 1826: '5 years ago' };
 
   // Deterministic star field.
@@ -156,7 +177,16 @@
       const o = x.obj;
       const focused = state.focus === x.obj.display;
       let pts;
-      if (x.fromEarth) {
+      if (O.passingThrough(o)) {
+        const tp = O.perihelionTime(o);
+        const steps = 500;
+        const path = Array.from({ length: steps + 1 }, (_, k) => {
+          const jd = tp - 730 + (1460 * k) / steps;
+          return toPx(objectXY(o, jd)).concat(jd);
+        });
+        drawPassage(ctx, o, path, focused);
+        pts = [toPx(objectXY(o)).concat(T)]; // the marker: where it is on the current date
+      } else if (x.fromEarth) {
         // Seen from Earth: its path over the chosen length, drawn around wherever Earth is now.
         const [ex, ey] = earthXY();
         pts = pathFromEarth(o, x.pathDays).map((q) => toPx([ex + q[0], ey + q[1]]).concat(q[3]));
@@ -169,7 +199,7 @@
         });
       }
       // The path seen from Earth fades less, so its whole loop reads, and says where it starts.
-      drawTrail(ctx, o, pts, focused, x.fromEarth ? 0.3 : 0.08);
+      if (!O.passingThrough(o)) drawTrail(ctx, o, pts, focused, x.fromEarth ? 0.3 : 0.08);
       const pos = pts[pts.length - 1];
       if (x.fromEarth) {
         ctx.fillStyle = 'rgba(255,255,255,0.5)';

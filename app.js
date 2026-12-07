@@ -156,7 +156,12 @@
   const norm = (q) => q.trim().replace(/\s+/g, ' ').toLowerCase();
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const isAdded = (o) => state.added.some((x) => x.obj.id === o.id);
-  const canAdd = (o) => o.per !== null && o.e < 1;
+  // Objects passing through once (a hyperbola, like 'Oumuamua) can be added too: their path is drawn
+  // around when they visited, instead of an orbit.
+  const isPassing = (o) => window.Orbits.passingThrough(o);
+  const canAdd = (o) => (o.per !== null && o.e < 1) || isPassing(o);
+  const visitTime = (o) => window.Orbits.perihelionTime(o);
+  const visitFar = (o) => Math.abs(state.time - visitTime(o)) > 365; // the visit isn't around the current date
   const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const fmtCount = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace('.0', '')} million` : n.toLocaleString('en-US'));
   // The planet whose orbit "closest" refers to: the focused planet, or Earth from the Sun or an object.
@@ -234,6 +239,7 @@
   }
 
   function orbitLine(o) {
+    if (isPassing(o)) return { text: 'Passing through, once', note: `Closest to the Sun on ${fmtDay(visitTime(o))}; it won't come back.` };
     if (!canAdd(o)) return { text: 'Passing through', note: "Doesn't go around the Sun" };
     const days = o.per;
     if (days < 730) return { text: `Around the Sun every ${Math.round(days)} days` };
@@ -877,11 +883,22 @@
         <p class="blocked">Can't be added yet: ${esc(o.display)} is passing through the Solar System and never comes back, so there's no orbit around the Sun to draw.</p>
         <button type="button" class="button block" disabled>Add to scene</button>`;
     } else if (added) {
+      // Passing through: a way back to its visit when the current date is far from it.
+      const visit = isPassing(o) && visitFar(o)
+        ? `<button type="button" class="button block visit" data-action="jump" data-jd="${visitTime(o)}">Go to its visit, ${esc(fmtDay(visitTime(o)).replace(/^\d+ /, ''))}</button>`
+        : '';
       buttons = `
         <div class="actions">
           <button type="button" class="button primary" data-action="fly">Fly to</button>
           <button type="button" class="button" data-action="remove">Remove</button>
-        </div>`;
+        </div>${visit}`;
+    } else if (isPassing(o)) {
+      // No orbit to add: adding shows its path through the Solar System, and goes to when it visited.
+      const when = fmtDay(visitTime(o)).replace(/^\d+ /, '');
+      buttons = visitFar(o)
+        ? `<p class="help action-help">It passed through once, in ${esc(when.slice(-4))}. This adds its path and moves time to ${esc(fmtDay(visitTime(o)))}, when it was closest to the Sun.</p>
+           <button type="button" class="button primary block" data-action="add" data-jd="${visitTime(o)}">Show its path, ${esc(when)}</button>`
+        : '<button type="button" class="button primary block" data-action="add">Show its path</button>';
     } else {
       buttons = '<button type="button" class="button primary block" data-action="add">Add to scene</button>';
     }
@@ -923,9 +940,12 @@
       const sizeStat = o.D
         ? stat(fmtLength(o.D), 'across')
         : size.text === 'Unknown' ? stat('Unknown', 'size') : stat(size.text.replace(/^About /, ''), 'across, estimated');
-      const orbitStat = canAdd(o)
-        ? stat(o.per < 730 ? `${Math.round(o.per)} days` : `${(o.per / 365.25).toFixed(1)} years`, 'around the Sun')
-        : stat('No orbit', 'passes through once');
+      const monthYear = (jd) => fmtDay(jd).replace(/^\d+ /, '');
+      const orbitStat = isPassing(o)
+        ? stat(monthYear(visitTime(o)), 'closest to the Sun, passing through once')
+        : canAdd(o)
+          ? stat(o.per < 730 ? `${Math.round(o.per)} days` : `${(o.per / 365.25).toFixed(1)} years`, 'around the Sun')
+          : stat('No orbit', 'passes through once');
       const c = nearest ? closeness(o, planet) : null;
       const nearStat = c ? stat(c.exact ? fmtDist(c.au) : nearest.text, `closest to ${planet}'s orbit`) : '';
       // The small print: where the numbers come from and how sure they are.
@@ -1102,11 +1122,18 @@
     } else if (d.action === 'jump') {
       setTime(+d.jd);
       pause();
-      if (state.detail) state.focus = state.detail.display;
+      // A close pass centres on the object; a visit from outside the Solar System shows its whole pass.
+      if (state.detail) state.focus = isPassing(state.detail) ? 'Sun' : state.detail.display;
       render();
       moveCamera();
     } else if (d.action === 'add') {
       add(state.detail);
+      if (d.jd) { // adding and going to its visit in one step
+        setTime(+d.jd);
+        pause();
+        render();
+        moveCamera();
+      }
     } else if (d.action === 'fly') {
       flyTo(state.detail.display);
     } else if (d.action === 'remove') {
