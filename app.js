@@ -104,6 +104,7 @@
     phase: 'idle', // idle | lookup | searching | results | detail | notfound | unknown
     query: '',
     scope: null, // the group the last search used
+    partial: false, // results are only the saved objects that contain the text
     pickedScope: null, // a group the user chose in the suggestions; otherwise it follows the focus
     allResults: [],
     results: [],
@@ -157,9 +158,8 @@
       return;
     }
     $('search').value = r.query;
-    const key = findSearch(norm(r.query));
-    const rows = key ? F.searches[key].filter(inGroup[r.scope]) : [];
-    Object.assign(state, { query: r.query, scope: r.scope, detail: null, allResults: rows, results: sortRows(rows), shown: 25 });
+    const { rows, partial } = searchRows(norm(r.query), r.scope);
+    Object.assign(state, { query: r.query, scope: r.scope, detail: null, partial, allResults: rows, results: sortRows(rows), shown: 25 });
     state.phase = rows.length ? 'results' : 'notfound';
     remember(r);
     render();
@@ -321,6 +321,30 @@
     return Object.keys(F.searches).find((k) => compact.endsWith(k)) || null;
   }
 
+  // Every object the prototype has saved, once each: the rows of all saved searches plus the lookups.
+  let allSaved = null;
+  function savedObjects() {
+    if (!allSaved) {
+      const byId = new Map();
+      Object.values(F.searches).flat().concat(Object.values(F.lookups)).forEach((o) => byId.set(o.id, o));
+      allSaved = [...byId.values()];
+    }
+    return allSaved;
+  }
+
+  // The rows for a search. A saved JPL answer if there is one; otherwise, for a partial name like
+  // "apo", the saved objects whose names contain it. That's only part of what JPL would return,
+  // so the results say so (partial: true).
+  function searchRows(q, groupId) {
+    const key = findSearch(q);
+    if (key) return { rows: F.searches[key].filter(inGroup[groupId]), partial: false, known: true };
+    const compact = q.replace(/[^a-z0-9]/g, '');
+    if (compact.length < 2) return { rows: [], partial: true, known: false };
+    const hit = (o) => o.fullName.toLowerCase().includes(q) || o.fullName.toLowerCase().replace(/[^a-z0-9]/g, '').includes(compact);
+    const any = savedObjects().filter(hit);
+    return { rows: any.filter(inGroup[groupId]), partial: true, known: any.length > 0 };
+  }
+
   // ---------- Search flow ----------
 
   async function runSearch(raw, scopeId) {
@@ -348,8 +372,9 @@
     }
 
     // Step 2: no single match, so search names containing the text, within the chosen group.
-    const key = findSearch(q);
-    if (!key && q !== 'xyz123') {
+    const found = searchRows(q, group.id);
+    state.partial = found.partial;
+    if (!found.known && q !== 'xyz123') {
       state.phase = 'unknown';
       render();
       return;
@@ -361,7 +386,7 @@
     await wait(searchMs(group));
     if (token !== state.token) return;
 
-    const rows = key ? F.searches[key].filter(inGroup[group.id]) : [];
+    const rows = found.rows;
     if (!rows.length) {
       state.phase = 'notfound';
       render();
@@ -840,6 +865,7 @@
       <div class="results-head">
         <p class="results-count">${label} “${esc(state.query)}”</p>
       </div>
+      ${state.partial ? '<p class="scope-note">Only the objects this prototype has saved. JPL would find every name that contains it.</p>' : ''}
       ${group.id !== 'all' ? `<p class="scope-note">Not here? <button type="button" class="text-button in-text" data-action="everything">Search everything</button> (10–15 s)</p>` : ''}
       <div class="results-tools">
         <label class="sort">Sort
@@ -1289,7 +1315,7 @@
 
   $('reset').addEventListener('click', () => {
     Object.assign(state, {
-      phase: 'idle', query: '', scope: null, pickedScope: null, allResults: [], results: [], sort: null,
+      phase: 'idle', query: '', scope: null, pickedScope: null, allResults: [], results: [], partial: false, sort: null,
       explain: false, detail: null, added: [], focus: 'Sun', token: state.token + 1,
       time: window.Sketch.NOW_JD
     });

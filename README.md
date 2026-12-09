@@ -4,7 +4,7 @@ A clickable design prototype for a panel that adds asteroids and comets from the
 
 **[Open the prototype](https://r333d.github.io/openspace-sbdb-prototype/)**
 
-It's a design sketch, not OpenSpace: the 3D view is a flat drawing seen from above, and searches replay real answers from JPL's APIs saved on 6 Dec 2026. A browser page can't call those APIs directly (they send no CORS header). The real panel would live in [OpenSpace-WebGui](https://github.com/OpenSpace/OpenSpace-WebGui) and search through OpenSpace.
+It's a design sketch, not OpenSpace: the 3D view is a flat drawing seen from above, and searches replay real answers from JPL's APIs saved on 6 Dec 2026. A browser page can't call those APIs directly (they send no CORS header). Any other part of a name, like "apo" or "ros", searches only the objects saved from those answers, and the results say JPL would find more. The real panel would live in [OpenSpace-WebGui](https://github.com/OpenSpace/OpenSpace-WebGui) and search through OpenSpace.
 
 ## What to try
 
