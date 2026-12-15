@@ -672,6 +672,7 @@
     lastFrame = performance.now();
     playFrame = requestAnimationFrame(frame);
     updateTimeUI();
+    updatePathStatus();
   }
 
   function pause() {
@@ -679,6 +680,7 @@
     cancelAnimationFrame(playFrame);
     updateTimeUI();
     describeSketch(); // back to the full date
+    updatePathStatus();
   }
 
   function frame(now) {
@@ -690,18 +692,27 @@
     followFocus();
     drawSketch();
     updateTimeUI();
-    if (now - lastStatus > 300) { // the card's distance line, a few times a second
-      lastStatus = now;
-      const el = $('path-status');
-      if (el && state.detail) {
-        const item = state.added.find((x) => x.obj.id === state.detail.id);
-        if (item) {
-          const html = pathStatusHtml(state.detail, item);
-          if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
-        }
-      }
-    }
+    if (now - lastStatus > 1000) updatePathStatus(); // the card's distance line, once a second
     if (state.playing) playFrame = requestAnimationFrame(frame);
+  }
+
+  // The card's lines under "Show its path as seen from Earth". The text and the button are updated
+  // separately, so a new distance never replaces a button someone is clicking or has focused.
+  function updatePathStatus() {
+    lastStatus = performance.now();
+    const el = $('path-status');
+    const item = state.detail && state.added.find((x) => x.obj.id === state.detail.id);
+    if (!el || !item) return;
+    const fresh = document.createElement('div');
+    fresh.innerHTML = pathStatusHtml(state.detail, item);
+    for (const part of ['.status-text', '.status-jump']) {
+      const now = el.querySelector(part);
+      const next = fresh.querySelector(part);
+      if (!now || !next || now.innerHTML === next.innerHTML) continue;
+      const hadFocus = now.contains(document.activeElement);
+      now.innerHTML = next.innerHTML;
+      if (hadFocus) (now.querySelector('button, summary') || $('time-play')).focus();
+    }
   }
 
   // While time runs, keep the focus in the middle of the view at the same zoom.
@@ -982,7 +993,7 @@
   // a date when it's near, using JPL's close approaches.
   function pathStatusHtml(o, item) {
     if (!item.fromEarth) {
-      return '<p class="help">Its orbit comes close to Earth\'s. Seen from Earth, its path shows how it moves around us.</p>';
+      return '<div class="status-text"><p class="help">Its orbit comes close to Earth\'s. Seen from Earth, its path shows how it moves around us.</p></div><div class="status-jump"></div>';
     }
     const t = state.time;
     const d = window.Sketch.distanceFromEarth(o, t);
@@ -992,7 +1003,12 @@
     const why = (text) => `<details class="why" data-why ${state.whyOpen ? 'open' : ''}><summary>Why?</summary><p>${esc(text)}</p></details>`;
     const PULL = "The sketch draws a simple orbit around the Sun, without the pull of Earth and the other planets.";
     let html;
-    if (here) {
+    if (state.playing) {
+      // Same rule as the date: show the distance only when it changes slowly enough to read.
+      html = Math.abs(state.rate) > 1
+        ? '<p class="help">Pause to see how far it is from Earth.</p>'
+        : `<p class="help">${esc(fmtDist(d))} from Earth.</p>`;
+    } else if (here) {
       html = `<p class="help">Closest pass: ${esc(fmtDist(here.dist))} from Earth.</p>`;
       // Say so when the sketch's orbit disagrees with JPL's full calculation.
       if (Math.abs(d - here.dist) > Math.max(0.01, 2 * ((here.max ?? here.dist) - (here.min ?? here.dist)))) {
@@ -1004,6 +1020,7 @@
     } else {
       html = `<p class="help">${esc(fmtDist(d))} from Earth on this date, so its path is a wide loop.</p>`;
     }
+    html = `<div class="status-text">${html}</div><div class="status-jump">`;
     // A way to a close pass: the next one after this date, or the last one if none is left.
     const next = list.find((a) => a.jd > t + 0.5) || null;
     const pass = next || list.filter((a) => a.jd < t - 0.5).pop() || null;
@@ -1017,7 +1034,7 @@
     } else if (!o.approaches) {
       html += '<p class="help">No close approaches loaded for it.</p>';
     }
-    return html;
+    return `${html}</div>`;
   }
 
   // The object card: identity, the key facts in one column with icons, actions, view options, link.
@@ -1368,7 +1385,7 @@
   $('time-close').addEventListener('click', () => toggleTimePanel(false));
   $('time-panel').addEventListener('keydown', (e) => { if (e.key === 'Escape') toggleTimePanel(false); });
   $('time-play').addEventListener('click', () => (state.playing ? pause() : play()));
-  $('time-rate').addEventListener('change', (e) => { state.rate = +e.target.value; updateTimeUI(); });
+  $('time-rate').addEventListener('change', (e) => { state.rate = +e.target.value; updateTimeUI(); updatePathStatus(); });
   $('time-date').addEventListener('change', (e) => {
     if (!e.target.value) return;
     const [y, m, d] = e.target.value.split('-').map(Number);
