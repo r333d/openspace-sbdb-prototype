@@ -644,7 +644,8 @@
   function describeSketch() {
     const shown = state.added.filter((x) => x.visible)
       .map((x) => x.obj.display + (x.fromEarth ? ' (its path seen from Earth)' : ''));
-    const text = `Sketch of the 3D view on ${fmtDay(state.time)}, centred on ${state.focus}. ` +
+    const date = runningDate() || fmtDay(state.time);
+    const text = `Sketch of the 3D view ${/^\d+ /.test(date) ? 'on' : 'in'} ${date}, centred on ${state.focus}. ` +
       (shown.length ? `Showing ${shown.join(', ')}.` : 'No objects shown yet.');
     const c = $('sketch');
     if (c.getAttribute('aria-label') !== text) c.setAttribute('aria-label', text);
@@ -677,6 +678,7 @@
     state.playing = false;
     cancelAnimationFrame(playFrame);
     updateTimeUI();
+    describeSketch(); // back to the full date
   }
 
   function frame(now) {
@@ -709,15 +711,27 @@
     state.view = { x: t.x, y: t.y, extent: state.view.extent };
   }
 
+  // While time runs, only the parts of the date that change about once a second or slower: the year
+  // at 1 year per second, the month at 1 week or 1 month per second, the day at 1 day per second.
+  // Anything faster is a blur. Returns null when paused, for the full date and time.
+  function runningDate() {
+    if (!state.playing) return null;
+    const speed = Math.abs(state.rate); // days per second
+    const day = fmtDay(state.time);
+    return speed > 31 ? day.slice(-4) : speed > 1 ? day.replace(/^\d+ /, '') : day;
+  }
+
   function updateTimeUI() {
     const d = jdToDate(state.time);
-    $('time-value').textContent = d.toUTCString();
+    const running = runningDate();
+    $('time-value').textContent = running || d.toUTCString();
     const rateText = $('time-rate').selectedOptions[0].textContent;
     $('time-hint').textContent = `Time · ${state.playing ? rateText : 'paused'}`;
-    $('time-readout').textContent = `${fmtDay(state.time)}, ${d.toISOString().slice(11, 16)} UTC`;
+    $('time-readout').textContent = running || `${fmtDay(state.time)}, ${d.toISOString().slice(11, 16)} UTC`;
     $('time-play').textContent = state.playing ? 'Pause' : 'Play';
     $('time-play').setAttribute('aria-pressed', String(state.playing));
-    if (document.activeElement !== $('time-date')) $('time-date').value = d.toISOString().slice(0, 10);
+    // The field is for choosing a date, so it holds still while time runs and catches up on pause.
+    if (!state.playing && document.activeElement !== $('time-date')) $('time-date').value = d.toISOString().slice(0, 10);
   }
 
   // After a jump in time: redraw everything and move the camera to the focus there.

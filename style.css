@@ -616,7 +616,10 @@ button, input, select { font: inherit; color: inherit; }
 
 .tool-stack { display: flex; flex-direction: column; line-height: 1.2; }
 
-.tool-value { color: var(--text); }
+.tool-value { color: var(--text); font-variant-numeric: tabular-nums; }
+
+/* Wide enough for the full date, so the button doesn't resize when playing shortens it. */
+#time-button { min-width: 256px; text-align: left; }
 
 .tool-hint { font-size: var(--text-xs); color: var(--dark-2); }
 
