@@ -658,6 +658,7 @@
   let playFrame = null;
   let lastFrame = 0;
   let lastStatus = 0;
+  let weekStart = 0; // the date the weekly steps count from
 
   function setTime(jd) {
     const clamped = Math.min(JD_MAX, Math.max(JD_MIN, jd));
@@ -669,6 +670,7 @@
   function play() {
     if (state.playing) return;
     state.playing = true;
+    weekStart = state.time;
     lastFrame = performance.now();
     playFrame = requestAnimationFrame(frame);
     updateTimeUI();
@@ -723,11 +725,16 @@
   }
 
   // While time runs, only the parts of the date that change about once a second or slower: the year
-  // at 1 year per second, the month at 1 week or 1 month per second, the day at 1 day per second.
+  // at 1 year per second, the month at 1 month per second, the day at 1 day per second. At 1 week per
+  // second the day moves a week at a time (6, 13, 20 Dec), counted from where that speed started.
   // Anything faster is a blur. Returns null when paused, for the full date and time.
   function runningDate() {
     if (!state.playing) return null;
     const speed = Math.abs(state.rate); // days per second
+    if (speed === 7) {
+      const weeks = Math.trunc((state.time - weekStart) / 7);
+      return fmtDay(weekStart + weeks * 7);
+    }
     const day = fmtDay(state.time);
     return speed > 31 ? day.slice(-4) : speed > 1 ? day.replace(/^\d+ /, '') : day;
   }
@@ -1385,7 +1392,7 @@
   $('time-close').addEventListener('click', () => toggleTimePanel(false));
   $('time-panel').addEventListener('keydown', (e) => { if (e.key === 'Escape') toggleTimePanel(false); });
   $('time-play').addEventListener('click', () => (state.playing ? pause() : play()));
-  $('time-rate').addEventListener('change', (e) => { state.rate = +e.target.value; updateTimeUI(); updatePathStatus(); });
+  $('time-rate').addEventListener('change', (e) => { state.rate = +e.target.value; weekStart = state.time; updateTimeUI(); updatePathStatus(); });
   $('time-date').addEventListener('change', (e) => {
     if (!e.target.value) return;
     const [y, m, d] = e.target.value.split('-').map(Number);
