@@ -58,10 +58,11 @@
   // Solid where the object was observed, dotted where its path is estimated.
   function drawTrail(ctx, o, pts, focused, floor = 0.15) {
     const n = pts.length - 1;
+    const span = pts[n][2] - pts[0][2];
     let dash = 0; // keeps the dotted pattern continuous from segment to segment
     ctx.lineWidth = focused ? 2.5 : 1.8;
     for (let k = 1; k <= n; k++) {
-      const age = 1 - k / n; // 0 for the newest segment
+      const age = (pts[n][2] - pts[k][2]) / span; // in time: 0 for the newest segment, 1 for the oldest
       const c = certainty(o, (pts[k - 1][2] + pts[k][2]) / 2);
       const alpha = ((0.95 - floor) * (1 - age) + floor) * (c === null ? 1 : c);
       ctx.strokeStyle = `rgba(${TRAIL},${alpha})`;
@@ -192,11 +193,7 @@
         pts = pathFromEarth(o, x.pathDays).map((q) => toPx([ex + q[0], ey + q[1]]).concat(q[3]));
       } else {
         // Around the Sun: one full orbit behind it.
-        const steps = 240;
-        pts = Array.from({ length: steps + 1 }, (_, k) => {
-          const jd = T - o.per * (1 - k / steps);
-          return toPx(objectXY(o, jd)).concat(jd);
-        });
+        pts = O.orbitTrail(o, T).map((q) => toPx(q).concat(q[3]));
       }
       // The path seen from Earth fades less, so its whole loop reads, and says where it starts.
       if (!O.passingThrough(o)) drawTrail(ctx, o, pts, focused, x.fromEarth ? 0.45 : 0.15);

@@ -36,4 +36,10 @@ for s in "2026 QQ8" "2006 RH120" "2020 CD3" "2024 PT5" "Bennu" "Apophis" "Eros" 
     --data-urlencode "sstr=$s" --data-urlencode "phys-par=1" --data-urlencode "ca-data=1"
 done
 
+# Every object with a name (about 30,000), so ordinary names like Vesta can be searched.
+N='pdes,name,full_name,prefix,kind,class,diameter,H,neo,pha,a,e,i,om,w,ma,epoch,per,moid,moid_jup,first_obs,last_obs'
+get "$D/named-raw.json" 'https://ssd-api.jpl.nasa.gov/sbdb_query.api' \
+  --data-urlencode "fields=$N" --data-urlencode 'sb-cdata={"AND":["name|DF"]}'
+
 python3 tools/build-fixtures.py
+python3 tools/build-named.py

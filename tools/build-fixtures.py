@@ -143,17 +143,17 @@ def main():
             if row['id'].lower() in lookups:
                 row['approaches'] = lookups[row['id'].lower()]['approaches']
 
-    # Group sizes and timings measured on 6 Dec 2026 (a name search limited to a group).
+    # Timings measured on 6 Dec 2026 (a name search limited to a group); group sizes on 15 Dec 2026.
     groups = [
-        {'id': 'neo', 'label': 'Near-Earth objects', 'count': 43492, 'seconds': 0.9},
-        {'id': 'comet', 'label': 'Comets', 'count': 4092, 'seconds': 0.7},
-        {'id': 'trojan', 'label': 'Jupiter trojans', 'count': 16796, 'seconds': 0.8},
-        {'id': 'all', 'label': 'Everything', 'count': 1400000, 'seconds': 12},
+        {'id': 'neo', 'label': 'Near-Earth objects', 'count': 43617, 'seconds': 0.9},
+        {'id': 'comet', 'label': 'Comets', 'count': 4096, 'seconds': 0.7},
+        {'id': 'trojan', 'label': 'Jupiter trojans', 'count': 16826, 'seconds': 0.8},
+        {'id': 'all', 'label': 'Everything', 'count': 1604212, 'seconds': 12},
     ]
 
     out = {
         'groups': groups,
-        'note': 'Real answers from the NASA/JPL Small-Body Database APIs, saved on 6 Dec 2026.',
+        'note': 'Real answers from the NASA/JPL Small-Body Database APIs, saved in Dec 2026.',
         'lookups': lookups,
         'aliases': aliases,
         'searches': searches,

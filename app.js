@@ -97,7 +97,13 @@
   function fmtDist(au) {
     const km = au * AU_KM;
     if (km < 1e6) return `${(Math.round(km / 1000) * 1000).toLocaleString('en-US')} km`;
+    if (km >= 1e9) return `${(km / 1e9).toFixed(1)} billion km`;
     return `${(km / 1e6).toFixed(km < 1e7 ? 1 : 0)} million km`;
+  }
+
+  // "3.6 years", "76 years"; very long orbits are only known roughly, so they get three digits.
+  function fmtYears(y) {
+    return `${y < 10 ? y.toFixed(1) : (y < 1000 ? Math.round(y) : Number(y.toPrecision(3))).toLocaleString('en-US')} years`;
   }
 
   const state = {
@@ -148,8 +154,8 @@
     try { localStorage.removeItem('sbdb-recent'); } catch (e) { /* private mode */ }
   }
 
-  function openRecent(r) {
-    state.token++;
+  async function openRecent(r) {
+    const token = ++state.token;
     closeSuggest();
     if (r.type === 'object') {
       $('search').value = r.obj.display;
@@ -158,6 +164,8 @@
       return;
     }
     $('search').value = r.query;
+    await namedReady;
+    if (token !== state.token) return;
     const { rows, partial } = searchRows(norm(r.query), r.scope);
     Object.assign(state, { query: r.query, scope: r.scope, detail: null, partial, allResults: rows, results: sortRows(rows), shown: 25 });
     state.phase = rows.length ? 'results' : 'notfound';
@@ -216,7 +224,7 @@
   }
 
   function fmtLength(km) {
-    if (km >= 1) return `${km >= 10 ? Math.round(km) : km.toFixed(1)} km`;
+    if (km >= 1) return `${km >= 10 ? Math.round(km).toLocaleString('en-US') : km.toFixed(1)} km`;
     const m = km * 1000;
     return `${m >= 10 ? Math.round(m) : m.toFixed(1)} m`;
   }
@@ -318,18 +326,63 @@
   function findSearch(q) {
     const compact = q.replace(/[^a-z0-9]/g, '');
     if (F.searches[compact]) return compact;
-    return Object.keys(F.searches).find((k) => compact.endsWith(k)) || null;
+    // "2006 RH120" and "433 Eros" contain a saved search; "Anteros" only looks like it does.
+    return Object.keys(F.searches).find((k) => compact.endsWith(k) && /^\d+$/.test(compact.slice(0, -k.length))) || null;
   }
 
-  // Every object the prototype has saved, once each: the rows of all saved searches plus the lookups.
+  // Every object with a name (data/named.js, a few MB) loads in the background; a search waits for
+  // it. If it can't load, the saved searches still work.
+  const namedReady = new Promise((done) => {
+    const s = document.createElement('script');
+    s.src = 'data/named.js?v=56';
+    s.onload = s.onerror = done;
+    document.head.append(s);
+  });
+
+  // The rows are short arrays, in the order tools/build-named.py writes them.
+  function namedObjects() {
+    const N = window.NAMED;
+    if (!N) return [];
+    return N.rows.map(([id, name, extra, cls, flags, D, H, a, e, i, om, w, ma, epoch, per, moid, moidJup, first, last]) => {
+      const comet = (flags & 4) !== 0;
+      const fullName = extra.startsWith('=') ? extra.slice(1) : `${id} ${name}${extra ? ` (${extra})` : ''}`;
+      return {
+        id, name, fullName, display: comet ? fullName : name, kind: comet ? 'comet' : 'asteroid', cls: N.classes[cls],
+        neo: (flags & 1) !== 0, pha: (flags & 2) !== 0, D, H, a, e, i, om, w, ma, epoch: epoch ?? N.epoch, per, moid, moidJup,
+        firstObs: first === null ? null : first + 0.5, lastObs: last === null ? null : last + 0.5
+      };
+    });
+  }
+
+  // JPL opens an object directly when exactly one has that name or number, as in "Vesta" or "4".
+  // Two or more ("Halley" is a comet and an asteroid) become a list.
+  let byExactName = null;
+  function exactMatch(q) {
+    if (F.aliases[q]) return F.lookups[F.aliases[q]];
+    if (!window.NAMED) return null;
+    if (!byExactName) {
+      byExactName = new Map();
+      const put = (k, o) => { const key = norm(k); byExactName.set(key, (byExactName.get(key) || new Set()).add(o)); };
+      savedObjects().filter((o) => o.name).forEach((o) => {
+        [o.id, o.name, o.fullName, o.fullName.split(' (')[0]].forEach((k) => put(k, o));
+      });
+    }
+    const hits = byExactName.get(q);
+    return hits && hits.size === 1 ? [...hits][0] : null;
+  }
+
+  // Every object the prototype has, once each: the named ones, the rows of all saved searches and
+  // the lookups. Later ones win, because they know more (close approaches).
   let allSaved = null;
   function savedObjects() {
-    if (!allSaved) {
-      const byId = new Map();
-      Object.values(F.searches).flat().concat(Object.values(F.lookups)).forEach((o) => byId.set(o.id, o));
-      allSaved = [...byId.values()];
-    }
-    return allSaved;
+    if (allSaved) return allSaved;
+    const byId = new Map(namedObjects().map((o) => [o.id, o]));
+    Object.values(F.searches).flat().concat(Object.values(F.lookups)).forEach((o) => {
+      byId.set(o.id, { ...o, name: (byId.get(o.id) || {}).name });
+    });
+    const all = [...byId.values()];
+    if (window.NAMED) allSaved = all; // not kept until the named ones have loaded
+    return all;
   }
 
   // The rows for a search. A saved JPL answer if there is one; otherwise, for a partial name like
@@ -360,14 +413,14 @@
     // Step 1: an exact lookup, which is fast and covers every group.
     state.phase = 'lookup';
     render();
-    await wait(LOOKUP_MS[state.speed]);
+    await Promise.all([wait(LOOKUP_MS[state.speed]), namedReady]);
     if (token !== state.token) return;
 
-    const id = F.aliases[q];
-    if (id) {
-      remember({ type: 'object', obj: F.lookups[id] });
-      openDetail(F.lookups[id], false);
-      announce(`Found ${F.lookups[id].display}.`);
+    const exact = exactMatch(q);
+    if (exact) {
+      remember({ type: 'object', obj: exact });
+      openDetail(exact, false);
+      announce(`Found ${exact.display}.`);
       return;
     }
 
@@ -746,7 +799,7 @@
     const el = $('results');
     const q = esc(state.query);
     const group = state.scope ? groupById(state.scope) : null;
-    const where = group && group.id !== 'all' ? esc(PHRASE[group.id][0]) : 'all 1.4 million objects';
+    const where = group && group.id !== 'all' ? esc(PHRASE[group.id][0]) : `all ${fmtCount(groupById('all').count)} objects`;
     switch (state.phase) {
       case 'idle':
         // The rock glides once per visit; later redraws show it still.
@@ -765,7 +818,7 @@
               </g>
             </svg>
             <p class="empty-title">Add asteroids and comets</p>
-            <p class="empty-text">Search NASA/JPL's 1.4 million by name or designation. Each one appears in the view with its orbit.</p>
+            <p class="empty-text">Search NASA/JPL's ${fmtCount(groupById('all').count)} by name or designation. Each one appears in the view with its orbit.</p>
             <p class="empty-try">Try one:</p>
             ${chipsHtml()}
           </div>`;
@@ -808,7 +861,7 @@
         el.innerHTML = `
           <div class="state" role="status">
             <p class="state-title">The prototype doesn't know “${q}”.</p>
-            <p class="help">It can't reach JPL from a web page, so it replays a few real searches saved on 6 Dec 2026. Try one of these:</p>
+            <p class="help">It can't reach JPL from a web page, so it only has the objects with a name, and a few others, saved in Dec 2026. Try a name, or one of these:</p>
             ${chipsHtml()}
           </div>`;
         break;
@@ -865,7 +918,7 @@
       <div class="results-head">
         <p class="results-count">${label} “${esc(state.query)}”</p>
       </div>
-      ${state.partial ? '<p class="scope-note">Only the objects this prototype has saved. JPL would find every name that contains it.</p>' : ''}
+      ${state.partial ? '<p class="scope-note">This prototype has the objects with a name, and a few others. JPL would also search all the unnamed ones.</p>' : ''}
       ${group.id !== 'all' ? `<p class="scope-note">Not here? <button type="button" class="text-button in-text" data-action="everything">Search everything</button> (10–15 s)</p>` : ''}
       <div class="results-tools">
         <label class="sort">Sort
@@ -1027,7 +1080,7 @@
       o.D ? fact('size', 'Size', fmtLength(o.D))
         : size.text !== 'Unknown' ? fact('size', 'Size, estimated', size.text.replace(/^About /, '').replace(/ across$/, '')) : '',
       isPassing(o) ? fact('pass', 'Closest to the Sun', monthYear(visitTime(o)))
-        : canAdd(o) ? fact('orbit', 'Around the Sun', o.per < 730 ? `${Math.round(o.per)} days` : `${(o.per / 365.25).toFixed(1)} years`)
+        : canAdd(o) ? fact('orbit', 'Around the Sun', o.per < 730 ? `${Math.round(o.per)} days` : fmtYears(o.per / 365.25))
         : '',
       c ? fact('close', `Closest to ${planet}'s orbit${c.exact ? '' : ', estimated'}`, c.exact ? fmtDist(c.au) : nearest.text.replace(/^About /, '')) : '',
       obs ? fact('observed', 'Observed', obs.days < 730 ? `${obs.text} (${obs.days} days)` : obs.text) : ''

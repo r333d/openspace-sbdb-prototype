@@ -4,7 +4,7 @@ A clickable design prototype for a panel that adds asteroids and comets from the
 
 **[Open the prototype](https://r333d.github.io/openspace-sbdb-prototype/)**
 
-It's a design sketch, not OpenSpace: the 3D view is a flat drawing seen from above, and searches replay real answers from JPL's APIs saved on 6 Dec 2026. A browser page can't call those APIs directly (they send no CORS header). Any other part of a name, like "apo" or "ros", searches only the objects saved from those answers, and the results say JPL would find more. The real panel would live in [OpenSpace-WebGui](https://github.com/OpenSpace/OpenSpace-WebGui) and search through OpenSpace.
+It's a design sketch, not OpenSpace: the 3D view is a flat drawing seen from above, and searches use real data from JPL's APIs, saved in December 2026. A browser page can't call those APIs directly (they send no CORS header). The prototype has every asteroid and comet with a name (28,990, such as Vesta or Hale-Bopp) and the answers to a few searches for unnamed ones. Results from any other search say that JPL would also look through the unnamed objects. Left out: 1,656 named comets that JPL lists without an orbit size, so there's nothing to draw. The real panel would live in [OpenSpace-WebGui](https://github.com/OpenSpace/OpenSpace-WebGui) and search through OpenSpace.
 
 ## What to try
 
@@ -35,7 +35,7 @@ Click the date in the toolbar to open a Time panel like OpenSpace's: play forwar
 - **Search on Enter, like the GeoLocation panel.** JPL's name searches are too slow to search while typing.
 - **Exact lookup first, then a broader search.** An exact designation or name answers in half a second, in any group. Only when that fails does the panel search names containing the text, and it says so while it waits.
 - **Recent searches.** Clicking the empty field lists the last five searches and objects; while typing, matching ones come first. Picking one reopens it from memory, with no call to JPL. The prototype keeps them in the browser; OpenSpace would keep them with the user's settings.
-- **Search within a group.** A name search across all 1.4 million objects took about 12 s when measured on 6 Dec 2026. Limited to near-Earth objects (43,492), comets (4,092) or Jupiter trojans (16,796), the same search took under 1 s. While typing, a list offers "Search for “QQ8” in:" with each group's size; Enter uses the highlighted one. Results that don't find the object offer "Search everything".
+- **Search within a group.** A name search across all 1.6 million objects took about 12 s when measured on 6 Dec 2026. Limited to near-Earth objects (43,617), comets (4,096) or Jupiter trojans (16,826), the same search took under 1 s. While typing, a list offers "Search for “QQ8” in:" with each group's size; Enter uses the highlighted one. Results that don't find the object offer "Search everything".
 - **A loading state that tells the truth.** What's happening, how long it can take, elapsed seconds, and Cancel. (GeoLocation shows "No results found" while it waits, which would look like a failure for JPL's longer searches.)
 - **Sort by the focus.** The default group and sort follow the camera: near Earth (or the Sun), near-Earth objects sorted by how close their orbits come to Earth's; at Jupiter, Jupiter trojans by closeness to Jupiter's orbit. At Mercury, Venus or Mars, results sort by closeness to that planet's orbit. The Sort menu offers closeness to the focused planet, size and name; away from Earth it also offers Earth's orbit, as a way back.
 - **Closeness worked out for any planet.** JPL gives this closeness (the MOID) only for Earth's and Jupiter's orbits, so `orbits.js` works it out from both orbits. Checked against JPL's values on 642 objects (`node tools/check-moid.js`), it agrees within JPL's rounding for 630 for Earth and 608 for Jupiter. Very close passes can be off by a few hundred thousand km, because it uses each planet's average orbit, so those distances say "about". OpenSpace knows the planets' exact positions and could do better. The database only covers our Solar System, so there's nothing to sort by near another star.
@@ -80,7 +80,7 @@ Click the date in the toolbar to open a Time panel like OpenSpace's: play forwar
 
 ## Running it locally
 
-It's a static page: serve the folder with any web server, for example `python3 -m http.server`, and open http://localhost:8000. `tools/fetch-data.sh` saves the JPL answers again into `data/lookup` and `data/query` and runs `tools/build-fixtures.py`, which rebuilds `data/fixtures.js`.
+It's a static page: serve the folder with any web server, for example `python3 -m http.server`, and open http://localhost:8000. `tools/fetch-data.sh` saves the JPL answers again into `data/lookup` and `data/query` and JPL's list of named objects, then runs `tools/build-fixtures.py` and `tools/build-named.py`, which rebuild `data/fixtures.js` and `data/named.js`.
 
 ## Credits
 

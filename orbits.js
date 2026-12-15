@@ -165,7 +165,25 @@
     return out;
   }
 
-  const api = { moid, position, planetPosition, planetOrbit, relativePath, passingThrough, perihelionTime, PLANETS: Object.keys(PLANET_ORBITS) };
+  // One full orbit ending at a date, for drawing the trail: [[x, y, z, jd], …], oldest first.
+  // Points are spread evenly around the ellipse, not evenly in time: an object moves fastest near
+  // the Sun, so even times leave too few points there and a comet's path gets corners. Stretched
+  // orbits get more points, because their tips are sharper.
+  function orbitTrail(o, jd) {
+    const f = orbitPoint(o);
+    const n = Math.round(Math.min(2000, Math.max(240, 120 / Math.sqrt(1 - o.e * o.e))));
+    const M1 = (o.ma + (360 / o.per) * (jd - o.epoch)) * RAD;
+    const turn = 2 * Math.PI;
+    const M = ((M1 % turn) + turn) % turn;
+    const E1 = solveKepler(M, o.e);
+    return Array.from({ length: n + 1 }, (_, k) => {
+      const E = E1 - turn * (1 - k / n);
+      const p = f(E);
+      return [p[0], p[1], p[2], jd - (o.per * (M - (E - o.e * Math.sin(E)))) / turn];
+    });
+  }
+
+  const api = { moid, position, orbitTrail, planetPosition, planetOrbit, relativePath, passingThrough, perihelionTime, PLANETS: Object.keys(PLANET_ORBITS) };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Orbits = api;
 })(typeof window !== 'undefined' ? window : globalThis);
