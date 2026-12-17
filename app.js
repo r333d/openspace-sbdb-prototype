@@ -120,6 +120,24 @@
     return `${(km / 1e6).toFixed(km < 1e7 ? 1 : 0)} million km`;
   }
 
+  // How sure JPL is about a close pass. JPL gives the distance's range and the time's uncertainty
+  // (both 3-sigma: it's almost certainly inside them). Most passes are known to a few minutes and a
+  // few km, so only wide ones are worth saying: a distance range over 10% of the distance, or a date
+  // uncertain by a day or more.
+  function passRange(p) {
+    const wide = p.min != null && p.max != null && p.max > p.min * 1.1;
+    const days = p.sigmaMin != null && p.sigmaMin >= 1440 ? Math.max(1, Math.round(p.sigmaMin / 1440)) : 0;
+    return { wide, days, uncertain: wide || days > 0 };
+  }
+  const plusDays = (days) => (days ? ` ± ${days} ${days === 1 ? 'day' : 'days'}` : '');
+  // "3.3 to 37 million km"; "480,000 to 900,000 km"; mixed units name both.
+  function fmtDistRange(min, max) {
+    const [a, b] = [fmtDist(min), fmtDist(max)];
+    const unit = (x) => x.replace(/^[\d.,]+ /, '');
+    return unit(a) === unit(b) ? `${a.replace(/ .*/, '')} to ${b}` : `${a} to ${b}`;
+  }
+  const moonsText = (au) => { const m = (au * AU_KM) / 384400; return m < 10 ? m.toFixed(1) : String(Math.round(m)); };
+
   // "3.6 years", "76 years"; very long orbits are only known roughly, so they get three digits.
   function fmtYears(y) {
     return `${y < 10 ? y.toFixed(1) : (y < 1000 ? Math.round(y) : Number(y.toPrecision(3))).toLocaleString('en-US')} years`;
@@ -343,8 +361,9 @@
     if (state.ready === 'close') {
       const p = nextPass(o);
       if (!p) return '';
-      const moons = (p.dist * AU_KM) / 384400;
-      return rowFact('pass', day(p.jd), `· ${moons < 10 ? moons.toFixed(1) : Math.round(moons)} × the Moon’s distance`);
+      const u = passRange(p);
+      const dist = u.wide ? `${moonsText(p.min)} to ${moonsText(p.max)}` : moonsText(p.dist);
+      return rowFact('pass', `${day(p.jd)}${plusDays(u.days)}`, `· ${dist} × the Moon’s distance`);
     }
     if (state.ready === 'new' && o.firstObs != null) return rowFact('observed', `Found ${day(o.firstObs)}`, '');
     if (state.ready === 'comets' && o.tp != null) return rowFact('orbit', `Nearest the Sun ${day(o.tp)}`, '');
@@ -1129,7 +1148,8 @@
         ? '<p class="help">Pause to see how far it is from Earth.</p>'
         : `<p class="help">${esc(fmtDist(d))} from Earth.</p>`;
     } else if (here) {
-      html = `<p class="help">Closest pass: ${esc(fmtDist(here.dist))} from Earth.</p>`;
+      const u = passRange(here);
+      html = `<p class="help">Closest pass${u.days ? `, give or take ${u.days} ${u.days === 1 ? 'day' : 'days'}` : ''}: ${esc(u.wide ? fmtDistRange(here.min, here.max) : fmtDist(here.dist))} from Earth.</p>`;
       // Say so when the sketch's orbit disagrees with JPL's full calculation.
       if (Math.abs(d - here.dist) > Math.max(0.01, 2 * ((here.max ?? here.dist) - (here.min ?? here.dist)))) {
         html += `<p class="help">The drawn path is off near this pass.</p>${why(`${PULL} JPL's figure includes that pull; the sketch puts it ${fmtDist(d)} away.`)}`;
@@ -1149,7 +1169,7 @@
       if (pass.jd < JD_MIN || pass.jd > JD_MAX) {
         html += `<p class="help">${word === 'next' ? 'Next' : 'Last'} close pass: ${esc(fmtDay(pass.jd))}, outside the years this sketch shows (1800–2050).</p>`;
       } else {
-        html += `<button type="button" class="button" data-action="jump" data-jd="${pass.jd}">Go to its ${word} close pass, ${esc(fmtDay(pass.jd))}</button>`;
+        html += `<button type="button" class="button" data-action="jump" data-jd="${pass.jd}">Go to its ${word} close pass, ${passRange(pass).days ? 'around ' : ''}${esc(fmtDay(pass.jd))}</button>`;
       }
     } else if (!o.approaches) {
       html += '<p class="help">No close approaches loaded for it.</p>';
@@ -1236,7 +1256,8 @@
         : canAdd(o) ? fact('orbit', 'Around the Sun', o.per < 730 ? `${Math.round(o.per)} days` : fmtYears(o.per / 365.25))
         : '',
       c ? fact('close', `Closest to ${planet}'s orbit${c.exact ? '' : ', estimated'}`, c.exact ? fmtDist(c.au) : nearest.text.replace(/^About /, '')) : '',
-      obs ? fact('observed', 'Observed', obs.days < 730 ? `${obs.text} (${obs.days} days)` : obs.text) : ''
+      obs ? fact('observed', 'Observed', obs.days < 730 ? `${obs.text} (${obs.days} days)` : obs.text) : '',
+      passFact(o, fact)
     ].join('');
     return `${back}
       <article class="card card-summary">
@@ -1248,6 +1269,16 @@
         ${pathSection}
         <p class="card-link">${link}</p>
       </article>`;
+  }
+
+  // The next close pass after the current date, from JPL. When JPL can only say roughly when or how
+  // close, the label says "uncertain" and the value gives the range, as "Size, estimated" does.
+  function passFact(o, fact) {
+    const p = approachesOf(o).find((a) => a.jd > state.time - 0.5);
+    if (!p) return '';
+    const u = passRange(p);
+    const value = `${fmtDay(p.jd)}${plusDays(u.days)}, ${u.wide ? fmtDistRange(p.min, p.max) : fmtDist(p.dist)}`;
+    return fact('pass', `Next close pass${u.uncertain ? ', uncertain' : ''}`, value);
   }
 
   function renderAdded() {

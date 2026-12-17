@@ -33,6 +33,17 @@ def jd(text, fmt):
     return round(t.timestamp() / 86400 + 2440587.5, 4)
 
 
+def sigma_minutes(text):
+    """cad.api's t_sigma_f, JPL's 3-sigma uncertainty in the time: '00:04', '< 00:01', '7_17:14'
+    (days_hours:minutes) -> minutes."""
+    if not text:
+        return None
+    t = text.replace('<', '').strip()
+    days, _, hm = t.rpartition('_')
+    h, m = hm.split(':')
+    return (int(days) if days else 0) * 1440 + int(h) * 60 + int(m)
+
+
 def approaches(d):
     """Close approaches to Earth, from sbdb.api's ca_data: date, distance and its range (AU)."""
     out = []
@@ -164,7 +175,7 @@ def main():
             c = dict(zip(cad['fields'], row))
             passes.setdefault(c['des'], []).append({
                 'jd': round(float(c['jd']), 4), 'dist': num(c['dist']),
-                'min': num(c['dist_min']), 'max': num(c['dist_max']), 'sigmaMin': None})
+                'min': num(c['dist_min']), 'max': num(c['dist_max']), 'sigmaMin': sigma_minutes(c['t_sigma_f'])})
         for o in ready['close']:
             o['approaches'] = passes.get(o['id'], [])
 
