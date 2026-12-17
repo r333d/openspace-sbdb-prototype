@@ -328,6 +328,22 @@ button, input, select { font: inherit; color: inherit; }
 @keyframes art-glide { from { offset-distance: 20%; } to { offset-distance: 35.5%; } }
 .empty-title { margin: 0; font-size: var(--text-md); font-weight: 600; }
 .empty-text { margin: 4px auto 0; max-width: 290px; font-size: var(--text-sm); color: var(--muted); }
+/* Ready-made searches: rows like the results, each with a line on what it finds. */
+.ready-title { margin: 20px 0 6px; font-size: var(--text-sm); font-weight: 600; text-align: left; }
+.ready-list { list-style: none; margin: 0 -10px; padding: 0; display: flex; flex-direction: column; gap: 2px; text-align: left; }
+.ready {
+  width: 100%;
+  display: block;
+  text-align: left;
+  padding: 6px 10px;
+  border: none;
+  border-radius: var(--radius);
+  background: none;
+  cursor: pointer;
+}
+.ready:hover { background: var(--dark-6); }
+.ready-label { display: block; font-size: var(--text-sm); font-weight: 600; color: var(--blue-text); }
+.ready-hint { display: block; font-size: var(--text-xs); color: var(--muted); }
 .empty-try { margin: 18px 0 0; font-size: var(--text-xs); color: var(--muted); }
 .empty .chips { justify-content: center; }
 
@@ -432,8 +448,8 @@ button, input, select { font: inherit; color: inherit; }
 
 .card-title { margin: 0; font-size: var(--text-lg); font-weight: 700; }
 
-.card-title:focus { outline: none; }
-.card-title:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.card-title:focus, .results-count:focus { outline: none; }
+.card-title:focus-visible, .results-count:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 
 .card-sub { margin: 2px 0 8px; color: var(--muted); font-size: var(--text-xs); }
 

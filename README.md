@@ -8,7 +8,17 @@ It's a design sketch, not OpenSpace: the 3D view is a flat drawing seen from abo
 
 ## What to try
 
-The empty panel offers six examples, each showing something different:
+The empty panel offers five ready-made searches (also in the search field's list when it's empty):
+
+| Ready-made search | Shows |
+|---|---|
+| Close passes in the next 60 days | 51 objects passing within 7.5 million km of Earth, soonest first, each with its date and distance in Moon distances. Add one and turn on "Show its path as seen from Earth". |
+| Near-Earth objects found in the last 30 days | 319 newly found objects, newest first. |
+| Comets near the Sun | 4 comets nearest the Sun within three months. |
+| Largest asteroids | Ceres, Varuna, Vesta, Pallas… by measured size. |
+| Largest near-Earth asteroids | Ganymed, Don Quixote, Eros… |
+
+Below them are examples, each showing something different:
 
 | Example | Shows |
 |---|---|
@@ -32,9 +42,10 @@ Click the date in the toolbar to open a Time panel like OpenSpace's: play forwar
 
 ## Design decisions
 
+- **Ready-made searches, not a list of objects.** In a live show, it's hard to remember what's worth showing (James), and a hand-kept list of objects would need updating (Alexander). So the panel offers a few fixed searches, written once, that JPL answers on the day: close passes in the next 60 days, objects found in the last 30 days, comets near the Sun, the largest asteroids and the largest near-Earth asteroids. The searches never change; their answers do. Each list starts in its own order (soonest, newest, by date nearest the Sun, largest), and each row starts with what the search is about ("6 Dec · 3.2 × the Moon's distance"). They're in the empty panel and in the search field's list when it's empty, so they're there once objects are added too. The prototype replays JPL's answers for 6 Dec 2026, its "today", and leaves out objects first seen after that day (`tools/fetch-ready.sh`).
 - **Search on Enter, like the GeoLocation panel.** JPL's name searches are too slow to search while typing.
 - **Exact lookup first, then a broader search.** An exact designation or name answers in half a second, in any group. Only when that fails does the panel search names containing the text, and it says so while it waits.
-- **Recent searches.** Clicking the empty field lists the last five searches and objects; while typing, matching ones come first. Picking one reopens it from memory, with no call to JPL. The prototype keeps them in the browser; OpenSpace would keep them with the user's settings.
+- **Recent searches.** Clicking the empty field lists the last three searches and objects, above the ready-made searches; while typing, matching ones come first. Picking one reopens it from memory, with no call to JPL. The prototype keeps them in the browser; OpenSpace would keep them with the user's settings.
 - **Search within a group.** A name search across all 1.6 million objects took about 12 s when measured on 6 Dec 2026. Limited to near-Earth objects (43,617), comets (4,096) or Jupiter trojans (16,826), the same search took under 1 s. While typing, a list offers "Search for “QQ8” in:" with each group's size; Enter uses the highlighted one. Results that don't find the object offer "Search everything".
 - **A loading state that tells the truth.** What's happening, how long it can take, elapsed seconds, and Cancel. (GeoLocation shows "No results found" while it waits, which would look like a failure for JPL's longer searches.)
 - **Sort by the focus.** The default group and sort follow the camera: near Earth (or the Sun), near-Earth objects sorted by how close their orbits come to Earth's; at Jupiter, Jupiter trojans by closeness to Jupiter's orbit. At Mercury, Venus or Mars, results sort by closeness to that planet's orbit. The Sort menu offers closeness to the focused planet, size and name; away from Earth it also offers Earth's orbit, as a way back.
@@ -81,8 +92,8 @@ Click the date in the toolbar to open a Time panel like OpenSpace's: play forwar
 
 ## Running it locally
 
-It's a static page: serve the folder with any web server, for example `python3 -m http.server`, and open http://localhost:8000. `tools/fetch-data.sh` saves the JPL answers again into `data/lookup` and `data/query` and JPL's list of named objects, then runs `tools/build-fixtures.py` and `tools/build-named.py`, which rebuild `data/fixtures.js` and `data/named.js`.
+It's a static page: serve the folder with any web server, for example `python3 -m http.server`, and open http://localhost:8000. `tools/fetch-data.sh` saves the JPL answers again into `data/lookup` and `data/query` and JPL's list of named objects, then runs `tools/build-fixtures.py` and `tools/build-named.py`, which rebuild `data/fixtures.js` and `data/named.js`. `tools/fetch-ready.sh` saves JPL's answers to the ready-made searches into `data/ready`, then rebuilds `data/fixtures.js`.
 
 ## Credits
 
-Data: NASA/JPL Small-Body Database ([SBDB API](https://ssd-api.jpl.nasa.gov/doc/sbdb.html), [SBDB Query API](https://ssd-api.jpl.nasa.gov/doc/sbdb_query.html)). Look and feel follow the OpenSpace web GUI (Mantine's dark theme). Design by r333d, built with Claude.
+Data: NASA/JPL Small-Body Database ([SBDB API](https://ssd-api.jpl.nasa.gov/doc/sbdb.html), [SBDB Query API](https://ssd-api.jpl.nasa.gov/doc/sbdb_query.html), [SBDB Close-Approach Data API](https://ssd-api.jpl.nasa.gov/doc/cad.html)). Look and feel follow the OpenSpace web GUI (Mantine's dark theme). Design by r333d, built with Claude.

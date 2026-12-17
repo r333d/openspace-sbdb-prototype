@@ -48,6 +48,24 @@
     { q: 'RH120' }
   ];
 
+  // Ready-made searches: a fixed list, written by hand, whose answers JPL gives on the day. Nobody
+  // has to keep a list of objects up to date (Alexander, 17 Dec 2026), and a presenter doesn't have
+  // to remember what's worth showing (James). The prototype replays answers saved for 6 Dec 2026.
+  const READY = [
+    { id: 'close', label: 'Close passes in the next 60 days', hint: 'Within 7.5 million km of Earth',
+      head: (n) => `${n} close passes in the next 60 days`, sort: 'pass', sortLabel: 'Soonest first' },
+    { id: 'new', label: 'Near-Earth objects found in the last 30 days', hint: 'Seen for the first time',
+      head: (n) => `${n} near-Earth objects found in the last 30 days`, sort: 'found', sortLabel: 'Newest first' },
+    { id: 'comets', label: 'Comets near the Sun', hint: 'Nearest the Sun within 3 months of today',
+      head: (n) => `${n} ${n === 1 ? 'comet' : 'comets'} nearest the Sun within 3 months of today`, sort: 'perihelion', sortLabel: 'By date nearest the Sun' },
+    { id: 'largest', label: 'Largest asteroids', hint: 'By measured size',
+      head: (n) => `The ${n} largest asteroids`, sort: 'size' },
+    { id: 'largest-neo', label: 'Largest near-Earth asteroids', hint: 'By measured size',
+      head: (n) => `The ${n} largest near-Earth asteroids`, sort: 'size' }
+  ].filter((x) => F.ready && F.ready[x.id]);
+  const readyById = (id) => READY.find((x) => x.id === id);
+  const READY_MS = { real: 1500, fast: 300 }; // a filtered query takes JPL about a second or two
+
   const CLASSES = {
     ATE: ['Aten', "crosses Earth's orbit, mostly inside it"],
     APO: ['Apollo', "crosses Earth's orbit"],
@@ -74,7 +92,8 @@
   // Planets the camera can focus on in the prototype; each one can sort results by closeness to its orbit.
   const FOCUS_PLANETS = window.Orbits.PLANETS; // Mercury to Jupiter
   const isPlanet = (k) => FOCUS_PLANETS.includes(k);
-  const sortLabel = (k) => (isPlanet(k) ? `Closest to ${k}'s orbit` : { size: 'Largest first', name: 'Name (A–Z)' }[k]);
+  const sortLabel = (k) => (isPlanet(k) ? `Closest to ${k}'s orbit`
+    : { size: 'Largest first', name: 'Name (A–Z)' }[k] || (READY.find((x) => x.sort === k) || {}).sortLabel);
 
   // Objects whose orbit comes within 0.05 AU of Earth's get a switch to show their path as seen
   // from Earth: for an object travelling alongside Earth, like 2026 QQ8, that's where its movement
@@ -110,6 +129,7 @@
     phase: 'idle', // idle | lookup | searching | results | detail | notfound | unknown
     query: '',
     scope: null, // the group the last search used
+    ready: null, // the ready-made search shown, if any
     partial: false, // results are only the saved objects that contain the text
     pickedScope: null, // a group the user chose in the suggestions; otherwise it follows the focus
     allResults: [],
@@ -167,7 +187,7 @@
     await namedReady;
     if (token !== state.token) return;
     const { rows, partial } = searchRows(norm(r.query), r.scope);
-    Object.assign(state, { query: r.query, scope: r.scope, detail: null, partial, allResults: rows, results: sortRows(rows), shown: 25 });
+    Object.assign(state, { query: r.query, scope: r.scope, ready: null, detail: null, partial, allResults: rows, results: sortRows(rows), shown: 25 });
     state.phase = rows.length ? 'results' : 'notfound';
     remember(r);
     render();
@@ -190,10 +210,14 @@
   // The planet whose orbit "closest" refers to: the focused planet, or Earth from the Sun or an object.
   const focusPlanet = () => (isPlanet(state.focus) ? state.focus : 'Earth');
   // The sort menu offers closeness to the focused planet, plus Earth as a way back.
-  const sortOptions = () => (focusPlanet() === 'Earth'
-    ? ['Earth', 'size', 'name']
-    : [focusPlanet(), 'Earth', 'size', 'name']);
-  const currentSort = () => (sortOptions().includes(state.sort) ? state.sort : focusPlanet());
+  // A ready-made search keeps its own order first (soonest, newest…), and offers the usual ones.
+  const sortOptions = () => {
+    const base = focusPlanet() === 'Earth' ? ['Earth', 'size', 'name'] : [focusPlanet(), 'Earth', 'size', 'name'];
+    const own = state.ready && readyById(state.ready).sort;
+    return own ? [own].concat(base.filter((k) => k !== own)) : base;
+  };
+  const currentSort = () => (sortOptions().includes(state.sort) ? state.sort
+    : (state.ready ? readyById(state.ready).sort : focusPlanet()));
   // With a size or name sort, distances still refer to the focused planet.
   const nearPlanet = () => (isPlanet(currentSort()) ? currentSort() : focusPlanet());
   const defaultScope = () => state.pickedScope || (focusPlanet() === 'Jupiter' ? 'trojan' : 'neo');
@@ -312,11 +336,32 @@
       : rowFact('close', `~${nearestLine(o, s).text.replace(/^About /, '')}`, `from ${s}'s orbit`, ', estimated');
   }
 
+  // In a ready-made search, each row starts with what the search is about: when it passes, when it
+  // was found, when it's nearest the Sun.
+  function rowReady(o) {
+    const day = (jd) => fmtDay(jd).replace(/ \d{4}$/, (y) => (jdToDate(jd).getUTCFullYear() === jdToDate(window.Sketch.NOW_JD).getUTCFullYear() ? '' : y));
+    if (state.ready === 'close') {
+      const p = nextPass(o);
+      if (!p) return '';
+      const moons = (p.dist * AU_KM) / 384400;
+      return rowFact('pass', day(p.jd), `· ${moons < 10 ? moons.toFixed(1) : Math.round(moons)} × the Moon’s distance`);
+    }
+    if (state.ready === 'new' && o.firstObs != null) return rowFact('observed', `Found ${day(o.firstObs)}`, '');
+    if (state.ready === 'comets' && o.tp != null) return rowFact('orbit', `Nearest the Sun ${day(o.tp)}`, '');
+    return '';
+  }
+
   function sortRows(rows) {
     const s = currentSort();
     const by = isPlanet(s)
       ? (o) => (closeness(o, s) || { au: 99 }).au
-      : { size: (o) => -(sizeKm(o) ?? -1), name: null }[s];
+      : {
+        size: (o) => -(sizeKm(o) ?? -1),
+        name: null,
+        pass: (o) => (nextPass(o) || { jd: Infinity }).jd,
+        found: (o) => -(o.firstObs ?? 0),
+        perihelion: (o) => o.tp ?? Infinity
+      }[s];
     const copy = rows.slice();
     if (by) copy.sort((a, b) => by(a) - by(b));
     else copy.sort((a, b) => a.display.localeCompare(b.display, 'en', { numeric: true }));
@@ -377,7 +422,7 @@
   function savedObjects() {
     if (allSaved) return allSaved;
     const byId = new Map(namedObjects().map((o) => [o.id, o]));
-    Object.values(F.searches).flat().concat(Object.values(F.lookups)).forEach((o) => {
+    Object.values(F.ready || {}).flat().concat(Object.values(F.searches).flat(), Object.values(F.lookups)).forEach((o) => {
       byId.set(o.id, { ...o, name: (byId.get(o.id) || {}).name });
     });
     const all = [...byId.values()];
@@ -408,6 +453,7 @@
     const group = groupById(scopeId || defaultScope());
     state.query = raw.trim().replace(/\s+/g, ' ');
     state.scope = group.id;
+    state.ready = null;
     state.detail = null;
 
     // Step 1: an exact lookup, which is fast and covers every group.
@@ -461,20 +507,46 @@
     setTimeout(() => tick(token), 250);
   }
 
+  // A ready-made search: no text to match, so it goes straight to JPL and lists what comes back.
+  async function runReady(id) {
+    const def = readyById(id);
+    closeSuggest();
+    const token = ++state.token;
+    $('search').value = '';
+    Object.assign(state, { query: def.label, scope: null, ready: id, detail: null, partial: false, sort: null, phase: 'searching' });
+    render();
+    await wait(READY_MS[state.speed]);
+    if (token !== state.token) return;
+    const rows = F.ready[id];
+    Object.assign(state, { allResults: rows, results: sortRows(rows), shown: 25, phase: 'results' });
+    render();
+    announce(`${def.head(rows.length)}.`);
+    const h = document.querySelector('.results-count');
+    if (h) h.focus();
+  }
+
+  // The next close pass on or after the prototype's today, from JPL's list.
+  function nextPass(o) {
+    return (o.approaches || []).filter((a) => a.jd >= window.Sketch.NOW_JD - 0.5).sort((a, b) => a.jd - b.jd)[0] || null;
+  }
+
   // Back to the panel's home view, where the added objects are listed.
+  // With nothing added, a ready-made search leads back to the list it came from.
   function homeLink() {
-    return state.added.length
-      ? `<button type="button" class="text-button back" data-action="home">← Added objects (${state.added.length})</button>`
-      : '';
+    if (state.added.length) return `<button type="button" class="text-button back" data-action="home">← Added objects (${state.added.length})</button>`;
+    return state.ready ? '<button type="button" class="text-button back" data-action="home">← Ready-made searches</button>' : '';
   }
 
   function goHome() {
+    const from = state.ready;
     state.token++;
     $('search').value = '';
     closeSuggest();
     state.phase = 'idle';
+    state.ready = null;
     render();
-    $('added-title').focus();
+    const back = !state.added.length && from && document.querySelector(`[data-ready="${CSS.escape(from)}"]`);
+    (back || $('added-title')).focus();
   }
 
   function cancelSearch() {
@@ -507,14 +579,16 @@
     return r.type === 'object' ? r.obj.display : r.query;
   }
 
-  // Empty field: recent searches. While typing: matching recent ones, then the groups to search in.
+  // Empty field: recent searches, then the ready-made ones. While typing: matching recent ones,
+  // then the groups to search in.
   function suggestItems() {
     const q = norm($('search').value);
     const recent = q
       ? state.recent.filter((r) => recentText(r).toLowerCase().includes(q)).slice(0, 3)
-      : state.recent.slice(0, 5);
+      : state.recent.slice(0, 3);
     const items = recent.map((r) => ({ kind: 'recent', r }));
     if (q) items.push(...GROUPS.map((g) => ({ kind: 'group', g })));
+    else items.push(...READY.map((x) => ({ kind: 'ready', x })));
     return items;
   }
 
@@ -547,6 +621,11 @@
     const items = suggestItems();
     const option = (it, i) => {
       const sel = i === state.suggestIndex;
+      if (it.kind === 'ready') {
+        return `<div id="opt-${i}" role="option" class="s-item" aria-selected="${sel}" data-idx="${i}">
+            <span class="s-main"><b>${esc(it.x.label)}</b></span>
+          </div>`;
+      }
       if (it.kind === 'group') {
         return `<div id="opt-${i}" role="option" class="s-item" aria-selected="${sel}" data-idx="${i}">
             <span class="s-main"><b>${esc(it.g.label)}</b></span>
@@ -565,6 +644,7 @@
     };
     const recent = items.map((it, i) => [it, i]).filter(([it]) => it.kind === 'recent');
     const groups = items.map((it, i) => [it, i]).filter(([it]) => it.kind === 'group');
+    const ready = items.map((it, i) => [it, i]).filter(([it]) => it.kind === 'ready');
     let html = '';
     if (recent.length) {
       html += `<div role="group" aria-labelledby="sg-recent">
@@ -579,6 +659,12 @@
           ${groups.map(([it, i]) => option(it, i)).join('')}
         </div>`;
     }
+    if (ready.length) {
+      html += `<div role="group" aria-labelledby="sg-ready">
+          <div class="suggest-head" role="presentation" id="sg-ready">Ready-made searches</div>
+          ${ready.map(([it, i]) => option(it, i)).join('')}
+        </div>`;
+    }
     $('suggest').innerHTML = html;
     $('suggest-note').hidden = !groups.length;
     if (state.suggestIndex >= 0) input.setAttribute('aria-activedescendant', `opt-${state.suggestIndex}`);
@@ -589,6 +675,7 @@
     const it = suggestItems()[i];
     if (!it) return;
     if (it.kind === 'recent') return openRecent(it.r);
+    if (it.kind === 'ready') return runReady(it.x.id);
     if (it.g.id !== defaultScope()) state.pickedScope = it.g.id;
     runSearch($('search').value, it.g.id);
   }
@@ -826,6 +913,19 @@
     ).join('')}</div>`;
   }
 
+  // The ready-made searches in the empty panel. Also in the search field's dropdown, so they're
+  // there once objects are added.
+  function readyHtml() {
+    if (!READY.length) return '';
+    return `<h3 class="ready-title" id="ready-title">Ready-made searches</h3>
+      <ul class="ready-list" aria-labelledby="ready-title">
+        ${READY.map((x) => `<li><button type="button" class="ready" data-ready="${esc(x.id)}">
+          <span class="ready-label">${esc(x.label)}</span>
+          <span class="ready-hint">${esc(x.hint)}</span>
+        </button></li>`).join('')}
+      </ul>`;
+  }
+
   let artPlayed = false; // the empty state's rock glides only the first time it's shown
   function renderResults() {
     const el = $('results');
@@ -851,7 +951,8 @@
             </svg>
             <p class="empty-title">Add asteroids and comets</p>
             <p class="empty-text">Search NASA/JPL's ${fmtCount(groupById('all').count)} by name or designation. Each one appears in the view with its orbit.</p>
-            <p class="empty-try">Try one:</p>
+            ${readyHtml()}
+            <p class="empty-try">Or try a name:</p>
             ${chipsHtml()}
           </div>`;
         if (!state.added.length) artPlayed = true;
@@ -864,6 +965,14 @@
           </div>`;
         break;
       case 'searching': {
+        if (state.ready) {
+          el.innerHTML = `
+            <div class="state loading" role="status">
+              <span class="spinner" aria-hidden="true"></span>
+              <div><p class="state-title">Asking JPL: ${esc(readyById(state.ready).label.replace(/^./, (c) => c.toLowerCase()))}…</p></div>
+            </div>`;
+          break;
+        }
         const slow = group.id === 'all';
         el.innerHTML = `
           <div class="state" role="status">
@@ -944,14 +1053,18 @@
     const rows = state.results.slice(0, state.shown);
     const left = state.results.length - rows.length;
     const n = state.results.length;
-    const label = `${n} ${esc(PHRASE[group.id][n === 1 ? 1 : 0])} ${n === 1 ? 'contains' : 'contain'}`;
+    const ready = state.ready && readyById(state.ready);
+    const head = ready
+      ? esc(ready.head(n))
+      : `${n} ${esc(PHRASE[group.id][n === 1 ? 1 : 0])} ${n === 1 ? 'contains' : 'contain'} “${esc(state.query)}”`;
     return `
       ${homeLink()}
       <div class="results-head">
-        <p class="results-count">${label} “${esc(state.query)}”</p>
+        <p class="results-count" tabindex="-1">${head}</p>
       </div>
+      ${ready ? '<p class="scope-note">JPL’s answer for 6 Dec 2026, the prototype’s “today”. In OpenSpace it would be today’s.</p>' : ''}
       ${state.partial ? '<p class="scope-note">This prototype has the objects with a name, and a few others. JPL would also search all the unnamed ones.</p>' : ''}
-      ${group.id !== 'all' ? `<p class="scope-note">Not here? <button type="button" class="text-button in-text" data-action="everything">Search everything</button> (10–15 s)</p>` : ''}
+      ${!ready && group.id !== 'all' ? `<p class="scope-note">Not here? <button type="button" class="text-button in-text" data-action="everything">Search everything</button> (10–15 s)</p>` : ''}
       <div class="results-tools">
         <label class="sort">Sort
           <select id="sort">
@@ -971,7 +1084,7 @@
                 </span>
                 <span class="result-group">${esc(groupShort(o))}</span>
               </span>
-              <span class="result-facts">${rowSize(o)}${rowNear(o)}</span>
+              <span class="result-facts">${rowReady(o)}${rowSize(o)}${rowNear(o)}</span>
             </button>
           </li>`).join('')}
       </ul>
@@ -1099,7 +1212,9 @@
     const link = `<a class="jpl-link" href="${jpl}" target="_blank" rel="noopener">More in the JPL database<span class="visually-hidden"> (opens in a new tab)</span> ↗</a>`;
     // One level up: the results it came from, otherwise the added objects.
     const back = state.fromResults
-      ? `<button type="button" class="text-button back" data-action="back">← ${state.results.length} ${state.results.length === 1 ? 'result' : 'results'} for “${esc(state.query)}”</button>`
+      ? `<button type="button" class="text-button back" data-action="back">← ${state.ready
+        ? esc(readyById(state.ready).head(state.results.length).replace(/^The /, ''))
+        : `${state.results.length} ${state.results.length === 1 ? 'result' : 'results'} for “${esc(state.query)}”`}</button>`
       : homeLink();
     const title = `<h3 class="card-title" tabindex="-1">${esc(o.display)}</h3>`;
 
@@ -1277,7 +1392,9 @@
     const t = e.target.closest('button, input');
     if (!t) return;
     const d = t.dataset;
-    if (d.try) {
+    if (d.ready) {
+      runReady(d.ready);
+    } else if (d.try) {
       $('search').value = d.try;
       runSearch(d.try);
     } else if (d.result) {
@@ -1406,7 +1523,7 @@
 
   $('reset').addEventListener('click', () => {
     Object.assign(state, {
-      phase: 'idle', query: '', scope: null, pickedScope: null, allResults: [], results: [], partial: false, sort: null,
+      phase: 'idle', query: '', scope: null, ready: null, pickedScope: null, allResults: [], results: [], partial: false, sort: null,
       explain: false, detail: null, added: [], focus: 'Sun', token: state.token + 1,
       time: window.Sketch.NOW_JD
     });
