@@ -47,16 +47,35 @@
   }
 
   // Where an object could be, for objects JPL is unsure about (o.spread, from tools/build-fixtures.py):
-  // 48 possible orbits that fit the observations. Each is drawn as its offset from the orbit they're
-  // spread around, added to the path the sketch draws, so the band stays centred on that path.
-  // Faint lines on top of each other make a band that fades towards its edges.
+  // 100 possible orbits that fit the observations, each used as its offset from the orbit they're
+  // spread around, added to the path the sketch draws, so the bands stay centred on that path.
+  // The possible orbits differ mostly along one direction (earlier or later along the orbit), so
+  // they're put in order along it, at the close pass. The orbits between the 25th and 75th in that
+  // order fill the darker band (a 50% chance the object is inside), and between the 5th and 95th the
+  // lighter one (90%). The panel's legend gives these numbers.
+  const BANDS = [[0.05, 0.95, 0.07], [0.25, 0.75, 0.1]]; // from, to (share of the orbits), opacity
   const spreadCache = new WeakMap();
   function spreadOrbits(o) {
     if (!o.spread) return null;
     if (!spreadCache.has(o)) {
       const S = o.spread;
       const el = (v) => ({ a: v[0], e: v[1], i: v[2], om: v[3], w: v[4], ma: v[5], per: v[6], epoch: S.epoch });
-      spreadCache.set(o, { nominal: el(S.nominal), variants: S.variants.map(el) });
+      const nominal = el(S.nominal);
+      const variants = S.variants.map(el);
+      // Order them along the direction they spread most, at the first close pass (or today).
+      const ref = (o.approaches && o.approaches.length) ? o.approaches[0].jd : NOW_JD;
+      const off = variants.map((v) => { const a = O.position(v, ref), b = O.position(nominal, ref); return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; });
+      const mean = [0, 1, 2].map((j) => off.reduce((t, d) => t + d[j], 0) / off.length);
+      const C = [0, 1, 2].map((r) => [0, 1, 2].map((c) => off.reduce((t, d) => t + (d[r] - mean[r]) * (d[c] - mean[c]), 0)));
+      let axis = [1, 1, 1];
+      for (let k = 0; k < 50; k++) { // power iteration: the direction of largest spread
+        const n = [0, 1, 2].map((r) => C[r][0] * axis[0] + C[r][1] * axis[1] + C[r][2] * axis[2]);
+        const len = Math.hypot(...n) || 1;
+        axis = n.map((x) => x / len);
+      }
+      const along = (d) => d[0] * axis[0] + d[1] * axis[1] + d[2] * axis[2];
+      const order = variants.map((v, k) => [along(off[k]), v]).sort((p, q) => p[0] - q[0]).map((p) => p[1]);
+      spreadCache.set(o, { nominal, variants: order });
     }
     return spreadCache.get(o);
   }
@@ -64,21 +83,24 @@
     const a = O.position(v, jd), b = O.position(sp.nominal, jd);
     return [a[0] - b[0], a[1] - b[1]];
   }
-  function drawSpread(ctx, sp, base, toPx, focused) {
-    // base: [[x, y, jd], …] in AU, the drawn path. One faint line per possible orbit.
-    // Wide, very faint strokes blend into a soft band rather than separate lines.
-    ctx.lineWidth = 6;
-    ctx.lineJoin = 'round';
-    ctx.strokeStyle = `rgba(${TRAIL},${focused ? 0.02 : 0.015})`;
-    for (const v of sp.variants) {
+  function drawSpread(ctx, sp, base, toPx) {
+    // base: [[x, y, jd], …] in AU, the drawn path. Each band is filled between two possible
+    // orbits: along one, then back along the other.
+    const n = sp.variants.length;
+    const curve = (v) => base.map(([x, y, jd]) => { const d = offset(sp, v, jd); return toPx([x + d[0], y + d[1]]); });
+    ctx.save();
+    ctx.filter = 'blur(3px)'; // soft edges, like the faint lines before, without losing where each band ends
+    for (const [from, to, alpha] of BANDS) {
+      const lo = curve(sp.variants[Math.round(from * (n - 1))]);
+      const hi = curve(sp.variants[Math.round(to * (n - 1))]);
+      ctx.fillStyle = `rgba(${TRAIL},${alpha})`;
       ctx.beginPath();
-      base.forEach(([x, y, jd], k) => {
-        const d = offset(sp, v, jd);
-        const [px, py] = toPx([x + d[0], y + d[1]]);
-        k ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
-      });
-      ctx.stroke();
+      lo.forEach(([px, py], k) => (k ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
+      for (let k = hi.length - 1; k >= 0; k--) ctx.lineTo(hi[k][0], hi[k][1]);
+      ctx.closePath();
+      ctx.fill();
     }
+    ctx.restore();
   }
 
   // How sure the path is at a date: 1 while telescopes saw the object, then fading with distance
@@ -227,7 +249,7 @@
         const [ex, ey] = earthXY();
         const rel = pathFromEarth(o, x.pathDays);
         const sp = spreadOrbits(o);
-        if (sp) drawSpread(ctx, sp, rel.filter((q, k) => k % 3 === 0 || k === rel.length - 1).map((q) => [ex + q[0], ey + q[1], q[3]]), toPx, focused);
+        if (sp) drawSpread(ctx, sp, rel.map((q) => [ex + q[0], ey + q[1], q[3]]), toPx);
         pts = rel.map((q) => toPx([ex + q[0], ey + q[1]]).concat(q[3]));
       } else {
         // Around the Sun: one full orbit behind it. No band here: the possible orbits differ mostly
@@ -311,5 +333,5 @@
     return Math.hypot(q[0], q[1], q[2]);
   }
 
-  window.Sketch = { draw, target, distanceFromEarth, NOW_JD, hasSpread: (o) => !!o.spread };
+  window.Sketch = { draw, target, distanceFromEarth, NOW_JD, hasSpread: (o) => !!o.spread, BANDS };
 })();

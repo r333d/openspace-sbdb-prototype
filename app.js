@@ -167,7 +167,7 @@
     playing: false,
     rate: 30.44, // days per second
     whyOpen: false, // "Why?" under the path seen from Earth, kept open once opened
-    bandWhyOpen: false, // the same, for the faded band's "Why?"
+    bandWhyOpen: false, // "More detail" under the bands of where it could be, kept open the same way
     suggestOpen: false,
     suggestIndex: -1, // the highlighted item in the dropdown; -1 for none
     recent: loadRecent(),
@@ -1131,17 +1131,23 @@
 
   // What the card says under the switch: how near the object is on the current date, and a way to
   // a date when it's near, using JPL's close approaches.
-  // Under the path, for objects JPL is unsure about: a short legend for the faded band, and the
-  // longer story behind "Why?", which stays open once opened (its own, apart from the other "Why?").
+  // Under the path, for objects JPL is unsure about: a short legend for the bands, with their
+  // chances, and the longer story behind "More detail", which stays open once opened.
   function bandLine(o) {
     if (!window.Sketch.hasSpread(o)) return '';
     const obs = observedParts(o);
     const seen = obs && obs.days < 730
       ? `Telescopes saw it for only ${obs.days} days, in ${jdToDate(o.lastObs).getUTCFullYear()}, so its path isn't known exactly.`
       : "Its path isn't known exactly.";
-    const more = `${seen} The band shows ${o.spread.variants.length} paths that all fit what was seen: likelier in the middle, less likely towards the edges. It isn't the object's size.`;
-    return `<p class="help"><span class="legend-band"></span>Where it could be</p>
-      <details class="why" data-why-band ${state.bandWhyOpen ? 'open' : ''}><summary><span aria-hidden="true">Why?</span><span class="visually-hidden">Why is its path uncertain?</span></summary><p>${esc(more)}</p></details>`;
+    const pass = approachesOf(o).find((a) => a.jd > state.time - 0.5) || approachesOf(o).pop();
+    const card = pass && passRange(pass).wide
+      ? ` The range on the card, ${fmtDistRange(pass.min, pass.max)}, is wider: it's where JPL is almost certain it passes.`
+      : '';
+    const more = `${seen} Of ${o.spread.variants.length} possible paths that fit what was seen, half are inside the darker band and 9 in 10 inside the lighter one.${card} The bands aren't the object's size.`;
+    return `<p class="help legend-chances">Where it could be:
+        <span class="legend-chance"><span class="legend-band inner"></span>50% chance</span>
+        <span class="legend-chance"><span class="legend-band outer"></span>90% chance</span></p>
+      <details class="why" data-why-band ${state.bandWhyOpen ? 'open' : ''}><summary>More detail<span class="visually-hidden"> about where it could be</span></summary><p>${esc(more)}</p></details>`;
   }
 
   function pathStatusHtml(o, item) {

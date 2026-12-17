@@ -815,7 +815,12 @@ button, input, select { font: inherit; color: inherit; }
 .legend-solid, .legend-dotted { display: inline-block; width: 18px; height: 0; margin: 0 3px 3px 0; vertical-align: middle; border-top: 2px solid var(--green); }
 .legend-dotted { border-top-style: dashed; opacity: 0.8; }
 .legend-gap { margin-left: 10px; }
-.legend-band { display: inline-block; width: 18px; height: 8px; margin: 0 5px 1px 0; vertical-align: middle; border-radius: 4px; background: linear-gradient(rgba(51, 204, 115, 0), rgba(51, 204, 115, 0.3), rgba(51, 204, 115, 0)); }
+.legend-chance { display: inline-flex; align-items: center; margin-left: 8px; white-space: nowrap; }
+/* The swatches show the bands as drawn: the trail's green over the view's black, at the same opacity
+   (sketch.js BANDS; the darker one is both bands on top of each other). */
+.legend-band { display: inline-block; width: 18px; height: 10px; margin-right: 5px; border-radius: 2px; border: 1px solid rgba(51, 204, 115, 0.45); }
+.legend-band.outer { background: linear-gradient(rgba(51, 204, 115, 0.07), rgba(51, 204, 115, 0.07)), #000; }
+.legend-band.inner { background: linear-gradient(rgba(51, 204, 115, 0.163), rgba(51, 204, 115, 0.163)), #000; }
 .path-status .help + .help, .status-jump .help { margin-top: 4px; }
 /* One expand style for "Why?" and "What do these mean?": blue words and a chevron, opening in place, unboxed. */
 .why { margin-top: 4px; font-size: var(--text-sm); color: var(--muted); }

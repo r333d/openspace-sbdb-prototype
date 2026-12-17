@@ -36,7 +36,7 @@ def jd(text, fmt):
 GAUSS_K = 0.01720209895  # AU^1.5 per day
 
 
-def spread(d, n=48, seed=1):
+def spread(d, n=100, seed=1):
     """Possible orbits for an object JPL is unsure about: n samples from its covariance (sbdb.api
     cov=mat), each as [a, e, i, om, w, ma, per] at the covariance's epoch, plus the orbit they're
     spread around. The sketch draws each one's offset from that orbit, added to the drawn path."""
