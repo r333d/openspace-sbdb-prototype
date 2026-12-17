@@ -167,6 +167,7 @@
     playing: false,
     rate: 30.44, // days per second
     whyOpen: false, // "Why?" under the path seen from Earth, kept open once opened
+    bandWhyOpen: false, // the same, for the faded band's "Why?"
     suggestOpen: false,
     suggestIndex: -1, // the highlighted item in the dropdown; -1 for none
     recent: loadRecent(),
@@ -1130,12 +1131,17 @@
 
   // What the card says under the switch: how near the object is on the current date, and a way to
   // a date when it's near, using JPL's close approaches.
-  // Under the path, for objects JPL is unsure about: what the faded band is, and why.
+  // Under the path, for objects JPL is unsure about: a short legend for the faded band, and the
+  // longer story behind "Why?", which stays open once opened (its own, apart from the other "Why?").
   function bandLine(o) {
     if (!window.Sketch.hasSpread(o)) return '';
     const obs = observedParts(o);
-    const why = obs && obs.days < 730 ? ` It was seen for only ${obs.days} days, in ${jdToDate(o.lastObs).getUTCFullYear()}.` : '';
-    return `<p class="help"><span class="legend-band"></span>Faded: where it could be.${esc(why)}</p>`;
+    const seen = obs && obs.days < 730
+      ? `Telescopes saw it for only ${obs.days} days, in ${jdToDate(o.lastObs).getUTCFullYear()}, so its path isn't known exactly.`
+      : "Its path isn't known exactly.";
+    const more = `${seen} The band shows ${o.spread.variants.length} paths that all fit what was seen: likelier in the middle, less likely towards the edges. It isn't the object's size.`;
+    return `<p class="help"><span class="legend-band"></span>Where it could be</p>
+      <details class="why" data-why-band ${state.bandWhyOpen ? 'open' : ''}><summary><span aria-hidden="true">Why?</span><span class="visually-hidden">Why is its path uncertain?</span></summary><p>${esc(more)}</p></details>`;
   }
 
   function pathStatusHtml(o, item) {
@@ -1507,6 +1513,7 @@
   // "Why?" under the path stays as the user left it when the status redraws ('toggle' doesn't bubble).
   document.querySelector('.panel').addEventListener('toggle', (e) => {
     if (e.target.matches('[data-why]')) state.whyOpen = e.target.open;
+    if (e.target.matches('[data-why-band]')) state.bandWhyOpen = e.target.open;
   }, true);
 
   document.querySelector('.panel').addEventListener('change', (e) => {
