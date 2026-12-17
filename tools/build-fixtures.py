@@ -33,6 +33,39 @@ def jd(text, fmt):
     return round(t.timestamp() / 86400 + 2440587.5, 4)
 
 
+GAUSS_K = 0.01720209895  # AU^1.5 per day
+
+
+def spread(d, n=48, seed=1):
+    """Possible orbits for an object JPL is unsure about: n samples from its covariance (sbdb.api
+    cov=mat), each as [a, e, i, om, w, ma, per] at the covariance's epoch, plus the orbit they're
+    spread around. The sketch draws each one's offset from that orbit, added to the drawn path."""
+    import numpy as np
+    c = d['orbit'].get('covariance')
+    if not c or 'elements' not in c:
+        return None
+    names = {'node': 'om', 'peri': 'w'}
+    labels = [names.get(x, x) for x in c['labels']]
+    keep = [k for k, x in enumerate(labels) if x in ('e', 'q', 'tp', 'om', 'w', 'i')]
+    if len(keep) != 6:
+        return None
+    el = {x['name']: float(x['value']) for x in c['elements']}
+    mean = np.array([el[labels[k]] for k in keep])
+    cov = np.array(c['data'], dtype=float)[np.ix_(keep, keep)]
+    rng = np.random.default_rng(seed)
+    samples = rng.multivariate_normal(mean, cov, size=n)
+    epoch = float(c['epoch'])
+
+    def kepler(v):
+        x = dict(zip([labels[k] for k in keep], v))
+        a = x['q'] / (1 - x['e'])
+        per = 2 * np.pi / GAUSS_K * a ** 1.5
+        ma = (360 / per * (epoch - x['tp'])) % 360
+        return [float('%.10g' % y) for y in (a, x['e'], x['i'], x['om'], x['w'], ma, per)]
+
+    return {'epoch': epoch, 'nominal': kepler(mean), 'variants': [kepler(v) for v in samples]}
+
+
 def sigma_minutes(text):
     """cad.api's t_sigma_f, JPL's 3-sigma uncertainty in the time: '00:04', '< 00:01', '7_17:14'
     (days_hours:minutes) -> minutes."""
@@ -178,6 +211,11 @@ def main():
                 'min': num(c['dist_min']), 'max': num(c['dist_max']), 'sigmaMin': sigma_minutes(c['t_sigma_f'])})
         for o in ready['close']:
             o['approaches'] = passes.get(o['id'], [])
+            cov_path = os.path.join(DATA, 'ready', 'cov', o['id'].replace(' ', '-') + '.json')
+            if os.path.exists(cov_path):
+                sp = spread(json.load(open(cov_path)))
+                if sp:
+                    o['spread'] = sp
 
     # Timings measured on 6 Dec 2026 (a name search limited to a group); group sizes on 15 Dec 2026.
     groups = [

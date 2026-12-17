@@ -1130,9 +1130,17 @@
 
   // What the card says under the switch: how near the object is on the current date, and a way to
   // a date when it's near, using JPL's close approaches.
+  // Under the path, for objects JPL is unsure about: what the faded band is, and why.
+  function bandLine(o) {
+    if (!window.Sketch.hasSpread(o)) return '';
+    const obs = observedParts(o);
+    const why = obs && obs.days < 730 ? ` It was seen for only ${obs.days} days, in ${jdToDate(o.lastObs).getUTCFullYear()}.` : '';
+    return `<p class="help"><span class="legend-band"></span>Faded: where it could be.${esc(why)}</p>`;
+  }
+
   function pathStatusHtml(o, item) {
     if (!item.fromEarth) {
-      return '<div class="status-text"><p class="help">Its orbit comes close to Earth\'s. Seen from Earth, its path shows how it moves around us.</p></div><div class="status-jump"></div>';
+      return `<div class="status-text"><p class="help">Its orbit comes close to Earth's. Seen from Earth, its path shows how it moves around us.</p></div><div class="status-jump"></div>`;
     }
     const t = state.time;
     const d = window.Sketch.distanceFromEarth(o, t);
@@ -1160,6 +1168,7 @@
     } else {
       html = `<p class="help">${esc(fmtDist(d))} from Earth on this date, so its path is a wide loop.</p>`;
     }
+    if (!state.playing) html += bandLine(o);
     html = `<div class="status-text">${html}</div><div class="status-jump">`;
     // A way to a close pass: the next one after this date, or the last one if none is left.
     const next = list.find((a) => a.jd > t + 0.5) || null;

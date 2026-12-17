@@ -60,4 +60,26 @@ get "$D/largest.json" "$Q" --data-urlencode "fields=$F" --data-urlencode sb-kind
 get "$D/largest-neo.json" "$Q" --data-urlencode "fields=$F" --data-urlencode sb-kind=a \
   --data-urlencode sb-group=neo --data-urlencode sort=-diameter --data-urlencode limit=25
 
+# For close passes JPL is unsure about (a wide distance range, or a date uncertain by a day or more),
+# the orbit's uncertainty (covariance), so the sketch can draw where the object could be.
+mkdir -p "$D/cov"
+python3 - "$D" > "$D/cov/list.txt" <<'PY'
+import json, sys
+d = json.load(open(f'{sys.argv[1]}/close-cad.json'))
+f = d['fields']
+q = json.load(open(f'{sys.argv[1]}/close.json'))
+known = {r[q['fields'].index('pdes')] for r in q['data']}
+for r in d['data']:
+    c = dict(zip(f, r))
+    t = c['t_sigma_f'].replace('<', '').strip()
+    days = int(t.split('_')[0]) if '_' in t else 0
+    if c['des'] in known and (float(c['dist_max']) > 1.1 * float(c['dist_min']) or days >= 1):
+        print(c['des'])
+PY
+while read -r des; do
+  get "$D/cov/$(echo "$des" | tr ' ' '-').json" 'https://ssd-api.jpl.nasa.gov/sbdb.api' \
+    --data-urlencode "sstr=$des" --data-urlencode cov=mat --data-urlencode full-prec=true
+done < "$D/cov/list.txt"
+rm -f "$D/cov/list.txt"
+
 python3 tools/build-fixtures.py

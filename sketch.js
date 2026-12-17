@@ -46,6 +46,41 @@
     return pts;
   }
 
+  // Where an object could be, for objects JPL is unsure about (o.spread, from tools/build-fixtures.py):
+  // 48 possible orbits that fit the observations. Each is drawn as its offset from the orbit they're
+  // spread around, added to the path the sketch draws, so the band stays centred on that path.
+  // Faint lines on top of each other make a band that fades towards its edges.
+  const spreadCache = new WeakMap();
+  function spreadOrbits(o) {
+    if (!o.spread) return null;
+    if (!spreadCache.has(o)) {
+      const S = o.spread;
+      const el = (v) => ({ a: v[0], e: v[1], i: v[2], om: v[3], w: v[4], ma: v[5], per: v[6], epoch: S.epoch });
+      spreadCache.set(o, { nominal: el(S.nominal), variants: S.variants.map(el) });
+    }
+    return spreadCache.get(o);
+  }
+  function offset(sp, v, jd) {
+    const a = O.position(v, jd), b = O.position(sp.nominal, jd);
+    return [a[0] - b[0], a[1] - b[1]];
+  }
+  function drawSpread(ctx, sp, base, toPx, focused) {
+    // base: [[x, y, jd], …] in AU, the drawn path. One faint line per possible orbit.
+    // Wide, very faint strokes blend into a soft band rather than separate lines.
+    ctx.lineWidth = 6;
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = `rgba(${TRAIL},${focused ? 0.045 : 0.035})`;
+    for (const v of sp.variants) {
+      ctx.beginPath();
+      base.forEach(([x, y, jd], k) => {
+        const d = offset(sp, v, jd);
+        const [px, py] = toPx([x + d[0], y + d[1]]);
+        k ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+      });
+      ctx.stroke();
+    }
+  }
+
   // How sure the path is at a date: 1 while telescopes saw the object, then fading with distance
   // from those dates (to a floor), because a simple orbit drifts from the real one.
   function certainty(o, jd) {
@@ -190,9 +225,13 @@
       } else if (x.fromEarth) {
         // Seen from Earth: its path over the chosen length, drawn around wherever Earth is now.
         const [ex, ey] = earthXY();
-        pts = pathFromEarth(o, x.pathDays).map((q) => toPx([ex + q[0], ey + q[1]]).concat(q[3]));
+        const rel = pathFromEarth(o, x.pathDays);
+        const sp = spreadOrbits(o);
+        if (sp) drawSpread(ctx, sp, rel.filter((q, k) => k % 3 === 0 || k === rel.length - 1).map((q) => [ex + q[0], ey + q[1], q[3]]), toPx, focused);
+        pts = rel.map((q) => toPx([ex + q[0], ey + q[1]]).concat(q[3]));
       } else {
-        // Around the Sun: one full orbit behind it.
+        // Around the Sun: one full orbit behind it. No band here: the possible orbits differ mostly
+        // in when the object passes, not in their shape, so around the Sun they'd hide in the line.
         pts = O.orbitTrail(o, T).map((q) => toPx(q).concat(q[3]));
       }
       // The path seen from Earth fades less, so its whole loop reads, and says where it starts.
@@ -272,5 +311,5 @@
     return Math.hypot(q[0], q[1], q[2]);
   }
 
-  window.Sketch = { draw, target, distanceFromEarth, NOW_JD };
+  window.Sketch = { draw, target, distanceFromEarth, NOW_JD, hasSpread: (o) => !!o.spread };
 })();
