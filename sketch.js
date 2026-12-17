@@ -69,7 +69,7 @@
     // Wide, very faint strokes blend into a soft band rather than separate lines.
     ctx.lineWidth = 6;
     ctx.lineJoin = 'round';
-    ctx.strokeStyle = `rgba(${TRAIL},${focused ? 0.045 : 0.035})`;
+    ctx.strokeStyle = `rgba(${TRAIL},${focused ? 0.02 : 0.015})`;
     for (const v of sp.variants) {
       ctx.beginPath();
       base.forEach(([x, y, jd], k) => {

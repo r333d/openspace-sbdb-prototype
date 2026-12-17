@@ -815,7 +815,7 @@ button, input, select { font: inherit; color: inherit; }
 .legend-solid, .legend-dotted { display: inline-block; width: 18px; height: 0; margin: 0 3px 3px 0; vertical-align: middle; border-top: 2px solid var(--green); }
 .legend-dotted { border-top-style: dashed; opacity: 0.8; }
 .legend-gap { margin-left: 10px; }
-.legend-band { display: inline-block; width: 18px; height: 8px; margin: 0 5px 1px 0; vertical-align: middle; border-radius: 4px; background: linear-gradient(rgba(51, 204, 115, 0), rgba(51, 204, 115, 0.45), rgba(51, 204, 115, 0)); }
+.legend-band { display: inline-block; width: 18px; height: 8px; margin: 0 5px 1px 0; vertical-align: middle; border-radius: 4px; background: linear-gradient(rgba(51, 204, 115, 0), rgba(51, 204, 115, 0.3), rgba(51, 204, 115, 0)); }
 .path-status .help + .help, .status-jump .help { margin-top: 4px; }
 /* One expand style for "Why?" and "What do these mean?": blue words and a chevron, opening in place, unboxed. */
 .why { margin-top: 4px; font-size: var(--text-sm); color: var(--muted); }
